@@ -249,6 +249,34 @@
         <div class="badges-row" id="badges-container"></div>
       </div>
     </section>
+
+    <!-- QR Code Share Section -->
+    <section class="section" id="qr-section">
+      <div class="container">
+        <div class="qr-share-card">
+          <div>
+            <span class="grade-pill" style="background:var(--primary-light); color:var(--primary-dark);">📱 สแกนเข้าสู่เว็บไซต์บนมือถือ / แท็บเล็ต</span>
+            <h2 class="section-title" style="margin-bottom:8px;">สแกน QR Code เพื่อเปิด MathPlay ป.4–ป.6</h2>
+            <p style="color:var(--text-muted); margin-bottom:4px;">
+              เหมาะสำหรับครูเปิดขึ้นจอโปรเจกเตอร์ให้นักเรียนสแกนเข้าเรียนพร้อมกัน หรือดาวน์โหลดภาพ QR Code ไปติดในใบงานและบอร์ดห้องเรียน
+            </p>
+            <div class="qr-url-box">🔗 <span>https://gblsfs-del.github.io/Mathematics/</span></div>
+            <div class="qr-actions">
+              <button type="button" class="btn btn-primary btn-sm" data-copy-site-url>📋 คัดลอกลิงก์เว็บ</button>
+              <a href="assets/images/website-qr.png" download="MathPlay-QR-Code.png" class="btn btn-outline btn-sm">⬇️ ดาวน์โหลด QR Code</a>
+              <button type="button" class="btn btn-soft btn-sm" data-open-qr-modal>🔍 ขยายขึ้นจอสอน</button>
+            </div>
+          </div>
+
+          <div class="qr-frame-wrap">
+            <button type="button" class="qr-frame" data-open-qr-modal title="คลิกเพื่อขยาย QR Code เต็มจอ" aria-label="ขยาย QR Code เต็มจอ">
+              <img src="assets/images/website-qr.png" alt="QR Code สำหรับสแกนเข้าสู่เว็บไซต์ MathPlay ป.4–ป.6">
+            </button>
+            <div class="qr-caption">สแกนด้วยกล้องมือถือ หรือ LINE (คลิกเพื่อขยาย)</div>
+          </div>
+        </div>
+      </div>
+    </section>
   </main>
 
   <footer class="site-footer">
@@ -263,6 +291,13 @@
         <a href="quiz.html">แบบทดสอบ</a>
         <a href="formulas.html">คลังสูตร &amp; ทดลอง</a>
       </div>
+      <button type="button" class="footer-qr" data-open-qr-modal title="คลิกเพื่อขยาย QR Code">
+        <img src="assets/images/website-qr.png" alt="QR Code เข้าสู่เว็บไซต์ MathPlay">
+        <div>
+          <div class="footer-qr-title">📱 สแกนเข้าเว็บ</div>
+          <div class="footer-qr-sub">คลิกเพื่อขยาย QR</div>
+        </div>
+      </button>
     </div>
   </footer>
 </body>
