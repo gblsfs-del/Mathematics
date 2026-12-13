@@ -2054,7 +2054,7 @@ main {
   background: #fff;
   border-radius: 24px;
   padding: 26px;
-  max-width: 480px;
+  max-width: 560px;
   width: 100%;
   max-height: calc(100vh - 40px);
   overflow-y: auto;
@@ -2150,4 +2150,52 @@ main {
     bottom: 78px;
     max-width: calc(100vw - 28px);
   }
+}
+
+/* ---------- Activity Logfile Viewer ---------- */
+.logfile-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.logfile-viewer {
+  background: #0f172a;
+  color: #e2e8f0;
+  border-radius: 14px;
+  padding: 12px;
+  max-height: 230px;
+  overflow-y: auto;
+  font-family: Consolas, 'Courier New', monospace;
+  font-size: 0.76rem;
+  line-height: 1.55;
+  margin-bottom: 12px;
+  border: 1px solid #334155;
+}
+
+.logfile-line {
+  padding: 4px 0;
+  border-bottom: 1px dashed rgba(148, 163, 184, 0.22);
+  word-break: break-word;
+}
+
+.logfile-line:last-child {
+  border-bottom: none;
+}
+
+.logfile-ts {
+  color: #38bdf8;
+}
+
+.logfile-cat {
+  color: #fbbf24;
+  font-weight: 700;
+}
+
+.logfile-act {
+  color: #4ade80;
+  font-weight: 700;
 }
