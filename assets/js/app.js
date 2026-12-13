@@ -10,6 +10,9 @@
   const SYNC_QUEUE_KEY = 'mathplay_sync_queue_v1';
   const SYNC_HISTORY_KEY = 'mathplay_sync_history_v1';
   const CHATBOT_LOGS_KEY = 'mathplay_chatbot_logs_v1';
+  const ACTIVITY_LOGFILE_KEY = 'mathplay_activity_logfile_v1';
+  const LOG_BATCH_KEY = 'mathplay_log_batch_v1';
+  const SESSION_ID_KEY = 'mathplay_session_id_v1';
   const WEBAPP_OVERRIDE_KEY = 'mathplay_sheets_webapp_url_v1';
   const DATA = window.MATH_DATA;
   const SHEETS_CFG = window.MATH_SHEETS_CONFIG || {
@@ -199,6 +202,281 @@
       formulas: 'คลังสูตร & ทดลอง'
     };
     return map[document.body.dataset.page] || 'หน้าหลัก';
+  }
+
+  /* ---------- Comprehensive Activity Logfile Engine (All Selections) ---------- */
+  function getSessionId() {
+    try {
+      let sid = sessionStorage.getItem(SESSION_ID_KEY);
+      if (!sid) {
+        sid = 'S-' + Math.random().toString(36).slice(2, 8).toUpperCase();
+        sessionStorage.setItem(SESSION_ID_KEY, sid);
+      }
+      return sid;
+    } catch (e) {
+      return 'S-LOCAL';
+    }
+  }
+
+  function formatLocalTimestamp(dateObj) {
+    const d = dateObj || new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  }
+
+  function loadActivityLogfile() {
+    try {
+      const raw = localStorage.getItem(ACTIVITY_LOGFILE_KEY);
+      const arr = raw ? JSON.parse(raw) : [];
+      return Array.isArray(arr) ? arr : [];
+    } catch (e) {
+      return [];
+    }
+  }
+
+  function saveActivityLogfile(arr) {
+    try {
+      localStorage.setItem(ACTIVITY_LOGFILE_KEY, JSON.stringify(arr.slice(-1000)));
+    } catch (e) {
+      /* ignore */
+    }
+  }
+
+  function loadLogBatch() {
+    try {
+      const raw = localStorage.getItem(LOG_BATCH_KEY);
+      const arr = raw ? JSON.parse(raw) : [];
+      return Array.isArray(arr) ? arr : [];
+    } catch (e) {
+      return [];
+    }
+  }
+
+  function saveLogBatch(arr) {
+    try {
+      localStorage.setItem(LOG_BATCH_KEY, JSON.stringify(arr.slice(-200)));
+    } catch (e) {
+      /* ignore */
+    }
+  }
+
+  let logBatchTimer = null;
+
+  function buildBatchPayload(entries) {
+    const registered = loadStudent();
+    const student = registered || {
+      fullName: 'ผู้เยี่ยมชม (ยังไม่ลงชื่อ)',
+      studentCode: '-',
+      grade: '-',
+      classroom: '-'
+    };
+    const summaryList = entries
+      .slice(0, 6)
+      .map((e) => `${e.action}${e.target ? ':' + e.target : ''}`)
+      .join(' | ');
+    return {
+      spreadsheetId: SHEETS_CFG.spreadsheetId,
+      timestamp: new Date().toISOString(),
+      eventType: `บันทึก Logfile (${entries.length} กิจกรรม)`,
+      detail: summaryList + (entries.length > 6 ? ` (+อีก ${entries.length - 6} รายการ)` : ''),
+      isGuest: !registered,
+      logsOnly: true,
+      student: student,
+      progress: loadProgress(),
+      quiz: null,
+      chat: null,
+      logs: entries
+    };
+  }
+
+  async function flushLogBatch(useBeacon, showFeedback) {
+    const url = getActiveWebAppUrl();
+    const batch = loadLogBatch();
+    if (!url || !navigator.onLine || batch.length === 0) {
+      return 0;
+    }
+
+    const payload = buildBatchPayload(batch);
+    const bodyStr = JSON.stringify(payload);
+
+    if (useBeacon && navigator.sendBeacon) {
+      try {
+        const blob = new Blob([bodyStr], { type: 'text/plain;charset=utf-8' });
+        if (navigator.sendBeacon(url, blob)) {
+          saveLogBatch([]);
+          return batch.length;
+        }
+      } catch (e) {
+        /* fallback below */
+      }
+    }
+
+    try {
+      await postPayloadToSheets(url, payload);
+      saveLogBatch([]);
+      if (showFeedback) {
+        showSyncToast(`☁️ ซิงก์ Logfile ${batch.length} กิจกรรมเข้า Google Sheet แล้ว`);
+      }
+      return batch.length;
+    } catch (err) {
+      return 0;
+    }
+  }
+
+  function logActivity(category, action, target, detail) {
+    const registered = loadStudent();
+    const student = registered || {
+      fullName: 'ผู้เยี่ยมชม (ยังไม่ลงชื่อ)',
+      studentCode: '-',
+      grade: '-',
+      classroom: '-'
+    };
+    const now = new Date();
+    const entry = {
+      timestamp: now.toISOString(),
+      timeThai: formatLocalTimestamp(now),
+      sessionId: getSessionId(),
+      studentCode: student.studentCode || '-',
+      fullName: student.fullName,
+      grade: student.grade || '-',
+      classroom: student.classroom || '-',
+      page: getCurrentPageThaiName(),
+      category: category || 'ทั่วไป',
+      action: action || 'เลือกใช้งาน',
+      target: target ? String(target).slice(0, 140) : '',
+      detail: detail ? String(detail).slice(0, 220) : ''
+    };
+
+    const all = loadActivityLogfile();
+    all.push(entry);
+    saveActivityLogfile(all);
+
+    const batch = loadLogBatch();
+    batch.push(entry);
+    saveLogBatch(batch);
+
+    if (batch.length >= 12) {
+      if (logBatchTimer) {
+        clearTimeout(logBatchTimer);
+        logBatchTimer = null;
+      }
+      flushLogBatch(false, false);
+    } else if (!logBatchTimer) {
+      logBatchTimer = setTimeout(() => {
+        logBatchTimer = null;
+        flushLogBatch(false, false);
+      }, 15000);
+    }
+
+    return entry;
+  }
+
+  function formatLogLine(entry) {
+    const room = entry.classroom && entry.classroom !== '-' ? '/' + entry.classroom : '';
+    const userTag = `${entry.studentCode}|${entry.fullName}|${entry.grade}${room}`;
+    return `[${entry.timeThai || entry.timestamp}] [${entry.sessionId}] [${userTag}] [${entry.page}] [${entry.category}] ${entry.action}${entry.target ? ' -> ' + entry.target : ''}${entry.detail ? ' (' + entry.detail + ')' : ''}`;
+  }
+
+  function triggerDownloadFile(content, filename, mimeType) {
+    const blob = new Blob([content], { type: mimeType });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  }
+
+  function exportActivityLogfile(format) {
+    const logs = loadActivityLogfile();
+    if (logs.length === 0) {
+      showSyncToast('ยังไม่มีข้อมูล Logfile ในเครื่องนี้');
+      return;
+    }
+    const today = new Date().toISOString().slice(0, 10);
+
+    if (format === 'log') {
+      const header = [
+        `# MathPlay ป.4–ป.6 Activity Logfile`,
+        `# Exported: ${formatLocalTimestamp(new Date())}`,
+        `# Total Events: ${logs.length}`,
+        `# Google Sheet ID: ${SHEETS_CFG.spreadsheetId}`,
+        `# ------------------------------------------------------------------`
+      ].join('\r\n');
+      const lines = logs.map(formatLogLine).join('\r\n');
+      triggerDownloadFile('\uFEFF' + header + '\r\n' + lines + '\r\n', `MathPlay-Activity-${today}.log`, 'text/plain;charset=utf-8;');
+      showSyncToast(`📄 ดาวน์โหลดไฟล์ .log (${logs.length} กิจกรรม) แล้ว`);
+    } else if (format === 'json') {
+      const jsonObj = {
+        service: 'MathPlay ป.4–ป.6',
+        exportedAt: new Date().toISOString(),
+        spreadsheetId: SHEETS_CFG.spreadsheetId,
+        totalEvents: logs.length,
+        logs: logs
+      };
+      triggerDownloadFile(JSON.stringify(jsonObj, null, 2), `MathPlay-Activity-Logfile-${today}.json`, 'application/json;charset=utf-8;');
+      showSyncToast(`🧾 ดาวน์โหลดไฟล์ .json (${logs.length} กิจกรรม) แล้ว`);
+    } else {
+      const rows = [
+        ['วัน-เวลา', 'Session ID', 'รหัสนักเรียน/เลขที่', 'ชื่อ-นามสกุล', 'ระดับชั้น', 'ห้อง', 'หน้าที่ใช้งาน', 'หมวดหมู่', 'กิจกรรมที่เลือก', 'เป้าหมาย', 'รายละเอียด']
+      ];
+      logs.forEach((lg) => {
+        rows.push([
+          lg.timeThai || lg.timestamp || '',
+          lg.sessionId || '',
+          lg.studentCode || '-',
+          lg.fullName || '',
+          lg.grade || '-',
+          lg.classroom || '-',
+          lg.page || '',
+          lg.category || '',
+          lg.action || '',
+          lg.target || '',
+          lg.detail || ''
+        ]);
+      });
+      const csv =
+        '\uFEFF' +
+        rows.map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\r\n');
+      triggerDownloadFile(csv, `MathPlay-Activity-Logfile-${today}.csv`, 'text/csv;charset=utf-8;');
+      showSyncToast(`📊 ดาวน์โหลดไฟล์ .csv (${logs.length} กิจกรรม) แล้ว`);
+    }
+  }
+
+  function initGlobalActivityTracker() {
+    // 1. บันทึกการเข้าชมหน้าเว็บ
+    logActivity('นำทาง/เข้าชม', 'เข้าชมหน้าเว็บ', getCurrentPageThaiName(), window.location.search || 'หน้าปกติ');
+
+    // 2. ดักคลิกลิงก์นำทาง การ์ด และปุ่มดาวน์โหลดสำคัญทั่วทั้งเว็บ
+    document.addEventListener('click', (e) => {
+      const link = e.target.closest('a.nav-link, .footer-links a, a.brand, .grade-footer a, .hero-actions a, .feature-card a, .chat-link-btn, a[download]');
+      if (link) {
+        const label = (link.textContent || '').replace(/\s+/g, ' ').trim();
+        const href = link.getAttribute('href') || '';
+        const isDownload = link.hasAttribute('download');
+        logActivity(
+          isDownload ? 'QR/ระบบ' : 'นำทาง/เข้าชม',
+          isDownload ? 'ดาวน์โหลดไฟล์' : 'คลิกลิงก์นำทาง',
+          label || href,
+          href
+        );
+      }
+    });
+
+    // 3. ส่ง Batch Logfile อัตโนมัติเมื่อสลับแท็บหรือออกจากหน้าเว็บ
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') {
+        flushLogBatch(true, false);
+      }
+    });
+    window.addEventListener('pagehide', () => {
+      flushLogBatch(true, false);
+    });
+    window.addEventListener('online', () => {
+      flushLogBatch(false, false);
+    });
   }
 
   async function recordChatbotQA(questionText, answerHtml, isOffTopic) {
@@ -650,11 +928,12 @@
         const signOutBtn = bodyEl.querySelector('#btn-signout-student');
         if (signOutBtn) {
           signOutBtn.addEventListener('click', () => {
+            logActivity('QR/ระบบ', 'สลับผู้ใช้นักเรียน', loadStudent() ? loadStudent().fullName : '', '');
             saveStudent(null);
             renderModalBody();
           });
         }
-      } else {
+      } else if (activeTab === 'teacher') {
         bodyEl.innerHTML = `
           <div class="sync-info-card" style="margin-top:0;">
             <div><strong>📊 Google Sheet ID เป้าหมาย:</strong></div>
@@ -682,8 +961,9 @@
             <ul style="margin:6px 0 0; padding-left:18px;">
               <li><strong>Students</strong> — ทะเบียนนักเรียนและสรุปความคืบหน้าล่าสุด (อัปเดตแถวเดิมไม่ซ้ำ)</li>
               <li><strong>QuizLogs</strong> — ประวัติคะแนนสอบทุกครั้งพร้อมเวลาและเปอร์เซ็นต์</li>
-              <li><strong>ActivityLogs</strong> — บันทึกกิจกรรมการเรียนทั้งหมดเรียงตามเวลา</li>
+              <li><strong>ActivityLogs</strong> — บันทึกกิจกรรมการเรียนหลักทั้งหมดเรียงตามเวลา</li>
               <li><strong>ChatbotLogs</strong> — บันทึกคำถามของนักเรียนและคำตอบของแชตบอตทุกครั้ง</li>
+              <li><strong>SystemLogs</strong> — Logfile ทุกกิจกรรมและการคลิกเลือกใช้งานในเว็บไซต์ (ส่งแบบ Batch อัตโนมัติ)</li>
             </ul>
           </div>
         `;
@@ -736,6 +1016,81 @@
 
         bodyEl.querySelector('#btn-export-csv').addEventListener('click', exportLocalCsvBackup);
         bodyEl.querySelector('#btn-export-chat-csv').addEventListener('click', exportChatbotLogsCsv);
+      } else {
+        // แท็บที่ 3: Logfile กิจกรรมทั้งหมดในเว็บไซต์
+        const allLogs = loadActivityLogfile();
+        const pendingBatch = loadLogBatch().length;
+        const selectedCat = bodyEl.dataset.logCat || 'all';
+        const filtered = selectedCat === 'all' ? allLogs : allLogs.filter((l) => l.category === selectedCat);
+        const recent = filtered.slice(-80).reverse();
+
+        bodyEl.innerHTML = `
+          <div class="logfile-toolbar">
+            <div style="font-size:0.84rem; color:var(--text-muted);">
+              บันทึกทั้งหมด <strong>${allLogs.length}</strong> กิจกรรม • รอซิงก์ Sheet: <strong>${pendingBatch}</strong>
+            </div>
+            <select id="logfile-cat-filter" class="form-select" style="width:auto; padding:6px 10px; font-size:0.84rem;">
+              <option value="all" ${selectedCat === 'all' ? 'selected' : ''}>ทุกหมวดหมู่ (${allLogs.length})</option>
+              <option value="นำทาง/เข้าชม" ${selectedCat === 'นำทาง/เข้าชม' ? 'selected' : ''}>นำทาง/เข้าชม</option>
+              <option value="บทเรียน" ${selectedCat === 'บทเรียน' ? 'selected' : ''}>บทเรียน</option>
+              <option value="แบบทดสอบ" ${selectedCat === 'แบบทดสอบ' ? 'selected' : ''}>แบบทดสอบ</option>
+              <option value="คลังสูตร/ทดลอง" ${selectedCat === 'คลังสูตร/ทดลอง' ? 'selected' : ''}>คลังสูตร/ทดลอง</option>
+              <option value="แชตบอต" ${selectedCat === 'แชตบอต' ? 'selected' : ''}>แชตบอต</option>
+              <option value="QR/ระบบ" ${selectedCat === 'QR/ระบบ' ? 'selected' : ''}>QR/ระบบ</option>
+            </select>
+          </div>
+
+          <div class="logfile-viewer" id="logfile-viewer">
+            ${
+              recent.length === 0
+                ? '<div style="color:#94a3b8;">ยังไม่มีบันทึกกิจกรรมในหมวดหมู่นี้</div>'
+                : recent
+                    .map(
+                      (lg) => `
+                  <div class="logfile-line">
+                    <span class="logfile-ts">[${escapeHtml(lg.timeThai || lg.timestamp)}]</span>
+                    <span class="logfile-cat">[${escapeHtml(lg.category)}]</span>
+                    <span class="logfile-act">${escapeHtml(lg.action)}</span>
+                    ${lg.target ? `→ ${escapeHtml(lg.target)}` : ''}
+                    ${lg.detail ? `<span style="color:#94a3b8;">(${escapeHtml(lg.detail)})</span>` : ''}
+                  </div>
+                `
+                    )
+                    .join('')
+            }
+          </div>
+
+          <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
+            <button type="button" id="btn-dl-log" class="btn btn-primary btn-sm">📄 ดาวน์โหลด .log</button>
+            <button type="button" id="btn-dl-log-csv" class="btn btn-soft btn-sm">📊 ดาวน์โหลด .csv</button>
+            <button type="button" id="btn-dl-log-json" class="btn btn-outline btn-sm">🧾 ดาวน์โหลด .json</button>
+            <button type="button" id="btn-sync-log-now" class="btn btn-soft btn-sm">☁️ ซิงก์เข้า Sheet</button>
+            <button type="button" id="btn-clear-logfile" class="btn btn-outline btn-sm" style="margin-left:auto; color:var(--danger);">🗑 ล้าง Log</button>
+          </div>
+          <p style="font-size:0.78rem; color:var(--text-light); margin:0;">
+            * ระบบเก็บทุกกิจกรรมที่คลิก/เลือกใช้งานในเว็บลง <code>localStorage</code> (สูงสุด 1,000 รายการ) และส่งเข้าแท็บ <code>SystemLogs</code> ใน Google Sheet อัตโนมัติแบบ Batch ทุก 15 วินาทีหรือเมื่อเปลี่ยนหน้า
+          </p>
+        `;
+
+        bodyEl.querySelector('#logfile-cat-filter').addEventListener('change', (e) => {
+          bodyEl.dataset.logCat = e.target.value;
+          renderModalBody();
+        });
+        bodyEl.querySelector('#btn-dl-log').addEventListener('click', () => exportActivityLogfile('log'));
+        bodyEl.querySelector('#btn-dl-log-csv').addEventListener('click', () => exportActivityLogfile('csv'));
+        bodyEl.querySelector('#btn-dl-log-json').addEventListener('click', () => exportActivityLogfile('json'));
+        bodyEl.querySelector('#btn-sync-log-now').addEventListener('click', async () => {
+          const sent = await flushLogBatch(false, true);
+          if (sent === 0) showSyncToast('ไม่มี Logfile ค้างส่ง (หรือยังไม่ได้ตั้งค่า Web App URL)');
+          renderModalBody();
+        });
+        bodyEl.querySelector('#btn-clear-logfile').addEventListener('click', () => {
+          if (window.confirm('ต้องการล้างข้อมูล Logfile ที่เก็บไว้ในเครื่องนี้ทั้งหมดใช่หรือไม่?')) {
+            saveActivityLogfile([]);
+            saveLogBatch([]);
+            renderModalBody();
+          }
+        });
       }
     }
 
@@ -754,7 +1109,8 @@
             <p style="font-size:0.84rem; color:var(--text-muted); margin-bottom:0;">บันทึกความคืบหน้าและคะแนนสอบลง Google Sheet อัตโนมัติ</p>
             <div class="student-modal-tabs">
               <button type="button" class="tab-btn active" data-smodal-tab="student">👤 ข้อมูลนักเรียน</button>
-              <button type="button" class="tab-btn" data-smodal-tab="teacher">⚙️ ตั้งค่า Sheet (ครู)</button>
+              <button type="button" class="tab-btn" data-smodal-tab="teacher">⚙️ ตั้งค่า Sheet</button>
+              <button type="button" class="tab-btn" data-smodal-tab="logfile">📜 Logfile</button>
             </div>
             <div id="student-modal-body"></div>
           </div>
@@ -767,6 +1123,7 @@
           const tabBtn = e.target.closest('[data-smodal-tab]');
           if (tabBtn) {
             activeTab = tabBtn.dataset.smodalTab;
+            logActivity('QR/ระบบ', 'สลับแท็บหน้าต่างข้อมูล', activeTab, '');
             renderModalBody();
           }
         });
@@ -780,7 +1137,9 @@
     document.addEventListener('click', (e) => {
       const openBtn = e.target.closest('[data-open-student-modal]');
       if (openBtn) {
-        openModal(openBtn.dataset.openStudentModal || 'student');
+        const targetTab = openBtn.dataset.openStudentModal || 'student';
+        logActivity('QR/ระบบ', 'เปิดหน้าต่างระบบเก็บข้อมูล', targetTab, '');
+        openModal(targetTab);
       }
     });
 
@@ -918,12 +1277,14 @@
             saveProgress(p);
             const statStars = document.getElementById('stat-stars');
             if (statStars) statStars.textContent = p.stars;
+            logActivity('แบบทดสอบ', 'ตอบโจทย์คิดเร็ว (ถูก)', `${gradeObj.short}: ${item.question}`, `เลือก: ${item.choices[picked]}`);
             recordStudentEvent('ตอบโจทย์คิดเร็วถูก', `${gradeObj.short}: ${item.question}`);
           } else {
             btn.classList.add('wrong');
             buttons[item.answer].classList.add('correct');
             qFeedback.textContent = `ยังไม่ถูกนะ — ${item.explanation}`;
             qFeedback.style.color = '#b91c1c';
+            logActivity('แบบทดสอบ', 'ตอบโจทย์คิดเร็ว (ผิด)', `${gradeObj.short}: ${item.question}`, `เลือก: ${item.choices[picked]} | เฉลย: ${item.choices[item.answer]}`);
           }
         });
       });
@@ -935,6 +1296,7 @@
         let nextIdx = Math.floor(Math.random() * DATA.quizzes.length);
         if (nextIdx === currentIndex) nextIdx = (nextIdx + 1) % DATA.quizzes.length;
         currentIndex = nextIdx;
+        logActivity('แบบทดสอบ', 'สุ่มโจทย์คิดเร็วข้อใหม่', DATA.quizzes[currentIndex].id, '');
         renderQuick();
       });
     }
@@ -1012,6 +1374,10 @@
         btn.addEventListener('click', () => {
           activeLessonId = btn.dataset.lessonId;
           revealedSteps = 0;
+          const pickedLesson = DATA.lessons.find((l) => l.id === activeLessonId);
+          if (pickedLesson) {
+            logActivity('บทเรียน', 'เลือกบทเรียน', `${pickedLesson.code}: ${pickedLesson.title}`, '');
+          }
           renderSidebar();
           renderLessonContent();
         });
@@ -1125,17 +1491,20 @@
       document.getElementById('btn-next-step').addEventListener('click', () => {
         if (revealedSteps < lesson.example.steps.length) {
           revealedSteps += 1;
+          logActivity('บทเรียน', 'เปิดดูวิธีทำทีละขั้น', `${lesson.code}`, `ขั้นที่ ${revealedSteps}/${lesson.example.steps.length}`);
           renderWalkthroughSteps(lesson);
         }
       });
 
       document.getElementById('btn-show-all-steps').addEventListener('click', () => {
         revealedSteps = lesson.example.steps.length;
+        logActivity('บทเรียน', 'แสดงวิธีทำทุกขั้น', `${lesson.code}`, '');
         renderWalkthroughSteps(lesson);
       });
 
       document.getElementById('btn-reset-steps').addEventListener('click', () => {
         revealedSteps = 0;
+        logActivity('บทเรียน', 'ซ่อนเฉลยวิธีทำ', `${lesson.code}`, '');
         renderWalkthroughSteps(lesson);
       });
 
@@ -1149,6 +1518,7 @@
           p.stars += 2;
         }
         saveProgress(p);
+        logActivity('บทเรียน', exists ? 'ยกเลิกสถานะเรียนจบ' : 'ทำเครื่องหมายเรียนจบ', `${lesson.code}: ${lesson.title}`, `รวม ${p.completedLessons.length}/15 บท`);
         if (!exists) {
           recordStudentEvent('เรียนจบบทเรียน', `${lesson.code}: ${lesson.title}`);
         }
@@ -1184,6 +1554,7 @@
         activeGrade = btn.dataset.gradeTab;
         activeLessonId = null;
         revealedSteps = 0;
+        logActivity('บทเรียน', 'เลือกแท็บระดับชั้น', DATA.grades[activeGrade].name, '');
         renderTabs();
         renderSidebar();
         renderLessonContent();
@@ -1231,7 +1602,19 @@
       countSelect.value = 'all';
     }
 
-    gradeSelect.addEventListener('change', populateLessonSelect);
+    gradeSelect.addEventListener('change', () => {
+      populateLessonSelect();
+      logActivity('แบบทดสอบ', 'เลือกตัวกรองระดับชั้นสอบ', gradeSelect.options[gradeSelect.selectedIndex].textContent, '');
+    });
+    lessonSelect.addEventListener('change', () => {
+      logActivity('แบบทดสอบ', 'เลือกหัวข้อ/บทเรียนสอบ', lessonSelect.options[lessonSelect.selectedIndex].textContent, '');
+    });
+    countSelect.addEventListener('change', () => {
+      logActivity('แบบทดสอบ', 'เลือกจำนวนข้อสอบ', countSelect.options[countSelect.selectedIndex].textContent, '');
+    });
+    timerCheck.addEventListener('change', () => {
+      logActivity('แบบทดสอบ', 'ตั้งค่าตัวจับเวลา', timerCheck.checked ? 'เปิดจับเวลา' : 'ปิดจับเวลา', '');
+    });
 
     let state = {
       questions: [],
@@ -1291,6 +1674,12 @@
       setupEl.classList.add('hidden');
       resultEl.classList.add('hidden');
       stageEl.classList.remove('hidden');
+      logActivity(
+        'แบบทดสอบ',
+        'เริ่มทำแบบทดสอบ',
+        `${gradeSelect.options[gradeSelect.selectedIndex].textContent} / ${lessonSelect.options[lessonSelect.selectedIndex].textContent}`,
+        `${pool.length} ข้อ | จับเวลา: ${state.useTimer ? 'เปิด' : 'ปิด'}`
+      );
 
       const timerPill = document.getElementById('quiz-timer-pill');
       if (state.useTimer) {
@@ -1363,6 +1752,12 @@
       }
 
       state.answers.push({ question: q, picked, isCorrect });
+      logActivity(
+        'แบบทดสอบ',
+        isCorrect ? 'ตอบข้อสอบ (ถูก)' : 'ตอบข้อสอบ (ผิด)',
+        `ข้อที่ ${state.index + 1}: ${q.question}`,
+        `เลือก: ${q.choices[picked]}${isCorrect ? '' : ' | เฉลย: ' + q.choices[q.answer]}`
+      );
       document.getElementById('quiz-score-pill').textContent = `คะแนน: ${state.score}`;
 
       const expBox = document.getElementById('quiz-explanation');
@@ -1390,6 +1785,7 @@
       const scopeGradeLabel = gradeSelect.options[gradeSelect.selectedIndex] ? gradeSelect.options[gradeSelect.selectedIndex].textContent : gradeSelect.value;
       const scopeLessonLabel = lessonSelect.options[lessonSelect.selectedIndex] ? lessonSelect.options[lessonSelect.selectedIndex].textContent : lessonSelect.value;
       const scopeText = `${scopeGradeLabel} | ${scopeLessonLabel}`;
+      logActivity('แบบทดสอบ', 'ส่งแบบทดสอบเสร็จสิ้น', scopeText, `คะแนน ${state.score}/${total} (${pct}%) | รับ +${earnedStars} ดาว`);
       recordStudentEvent('ทำแบบทดสอบเสร็จ', `${scopeText} (${state.score}/${total} = ${pct}%)`, {
         scope: scopeText,
         score: state.score,
@@ -1471,6 +1867,7 @@
 
     document.getElementById('btn-quit-quiz').addEventListener('click', () => {
       stopTimer();
+      logActivity('แบบทดสอบ', 'ออกจากชุดสอบกลางคัน', `ทำไปแล้ว ${state.answers.length}/${state.questions.length} ข้อ`, '');
       stageEl.classList.add('hidden');
       setupEl.classList.remove('hidden');
     });
@@ -1655,8 +2052,15 @@
     shapeTabs.forEach((btn) => {
       btn.addEventListener('click', () => {
         shape = btn.dataset.shape;
+        logActivity('คลังสูตร/ทดลอง', 'เลือกรูปทรงเรขาคณิต', btn.textContent.trim(), '');
         renderLab();
       });
+    });
+
+    controlsEl.addEventListener('change', (e) => {
+      if (e.target && e.target.matches('input[type="range"]')) {
+        logActivity('คลังสูตร/ทดลอง', 'ปรับขนาดรูปทรงจำลอง', shape, JSON.stringify(values));
+      }
     });
 
     renderLab();
@@ -1704,11 +2108,24 @@
       btn.addEventListener('click', () => {
         activeCat = btn.dataset.formulaCat;
         filterBtns.forEach((b) => b.classList.toggle('active', b === btn));
+        logActivity('คลังสูตร/ทดลอง', 'กรองหมวดหมู่สูตร', btn.textContent.trim(), '');
         render();
       });
     });
 
-    if (searchInput) searchInput.addEventListener('input', render);
+    let formulaSearchTimer = null;
+    if (searchInput) {
+      searchInput.addEventListener('input', () => {
+        render();
+        clearTimeout(formulaSearchTimer);
+        const val = searchInput.value.trim();
+        if (val) {
+          formulaSearchTimer = setTimeout(() => {
+            logActivity('คลังสูตร/ทดลอง', 'ค้นหาสูตรคณิตศาสตร์', val, '');
+          }, 800);
+        }
+      });
+    }
     render();
   }
 
@@ -1745,7 +2162,12 @@
 
     table.addEventListener('click', (e) => {
       const td = e.target.closest('td[data-r]');
-      if (td) highlight(Number(td.dataset.r), Number(td.dataset.c));
+      if (td) {
+        const r = Number(td.dataset.r);
+        const c = Number(td.dataset.c);
+        highlight(r, c);
+        logActivity('คลังสูตร/ทดลอง', 'เลือกช่องตารางสูตรคูณ', `แม่ ${r} × ${c} = ${r * c}`, '');
+      }
     });
 
     highlight(7, 8);
@@ -2163,6 +2585,7 @@
       renderMessages();
 
       const isOffTopic = String(replyHtml).includes('data-offtopic="true"');
+      logActivity('แชตบอต', isOffTopic ? 'ถามแชตบอต (นอกเนื้อหาเว็บ)' : 'ถาม-ตอบแชตบอต', trimmed, htmlToPlainText(replyHtml).slice(0, 180));
       recordChatbotQA(trimmed, replyHtml, isOffTopic);
     }
 
@@ -2170,6 +2593,7 @@
       const open = typeof forceOpen === 'boolean' ? forceOpen : panel.classList.contains('hidden');
       panel.classList.toggle('hidden', !open);
       fab.setAttribute('aria-expanded', String(open));
+      logActivity('แชตบอต', open ? 'เปิดหน้าต่างแชตบอต' : 'ปิดหน้าต่างแชตบอต', '', '');
       if (open) {
         renderMessages();
         setTimeout(() => input.focus(), 60);
@@ -2178,10 +2602,14 @@
 
     fab.addEventListener('click', () => togglePanel());
     closeBtn.addEventListener('click', () => togglePanel(false));
-    exportBtn.addEventListener('click', exportChatbotLogsCsv);
+    exportBtn.addEventListener('click', () => {
+      logActivity('แชตบอต', 'ส่งออกประวัติแชต CSV', '', '');
+      exportChatbotLogsCsv();
+    });
     clearBtn.addEventListener('click', () => {
       history = [{ role: 'bot', html: welcomeHtml }];
       saveHistory(history);
+      logActivity('แชตบอต', 'ล้างหน้าต่างแชต', '', '');
       renderMessages();
     });
 
@@ -2195,6 +2623,7 @@
     suggestionsEl.addEventListener('click', (e) => {
       const chip = e.target.closest('[data-chip]');
       if (chip) {
+        logActivity('แชตบอต', 'เลือกคำถามแนะนำ', chip.dataset.chip, '');
         sendUserQuestion(chip.dataset.chip);
       }
     });
@@ -2243,11 +2672,13 @@
 
     document.addEventListener('click', (e) => {
       if (e.target.closest('[data-open-qr-modal]')) {
+        logActivity('QR/ระบบ', 'เปิด QR Code เต็มจอ', SITE_URL, '');
         openQrModal();
         return;
       }
       const copyBtn = e.target.closest('[data-copy-site-url]');
       if (copyBtn) {
+        logActivity('QR/ระบบ', 'คัดลอกลิงก์เว็บไซต์', SITE_URL, '');
         const orig = copyBtn.textContent;
         const done = () => {
           copyBtn.textContent = '✓ คัดลอกลิงก์แล้ว!';
@@ -2276,6 +2707,7 @@
     initStudentModal();
     initOfflineChatbot();
     initQrTools();
+    initGlobalActivityTracker();
     const page = document.body.dataset.page;
     if (page === 'home') initHomePage();
     else if (page === 'lessons') initLessonsPage();
