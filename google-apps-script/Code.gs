@@ -67,6 +67,19 @@ const SHEETS_SCHEMA = {
     'คำถามของนักเรียน',
     'คำตอบของแชตบอต',
     'ประเภทการตอบ'
+  ],
+  SystemLogs: [
+    'วัน-เวลา',
+    'Session ID',
+    'รหัสนักเรียน / เลขที่',
+    'ชื่อ-นามสกุล',
+    'ระดับชั้น',
+    'ห้อง',
+    'หน้าที่ใช้งาน',
+    'หมวดหมู่',
+    'กิจกรรมที่เลือก',
+    'เป้าหมาย',
+    'รายละเอียด'
   ]
 };
 
@@ -179,8 +192,9 @@ function doPost(e) {
     const detail = cleanStr(payload.detail || '');
     const ts = formatThaiTimestamp(payload.timestamp);
     const isGuest = Boolean(payload.isGuest) || cleanStr(student.fullName) === 'ผู้เยี่ยมชม (ยังไม่ลงชื่อ)';
+    const hasBatchLogs = Array.isArray(payload.logs) && payload.logs.length > 0;
 
-    if (!cleanStr(student.fullName) && !payload.chat) {
+    if (!cleanStr(student.fullName) && !payload.chat && !hasBatchLogs) {
       return jsonResponse({ ok: false, error: 'Missing student.fullName' });
     }
 
@@ -189,23 +203,25 @@ function doPost(e) {
     const displayGrade = cleanStr(student.grade) || '-';
     const displayRoom = cleanStr(student.classroom) || '-';
 
-    // 1. อัปเดตทะเบียนและสรุปความคืบหน้าใน Students (เฉพาะนักเรียนที่ลงชื่อแล้ว)
+    // 1. อัปเดตทะเบียนและสรุปความคืบหน้าใน Students (เฉพาะนักเรียนที่ลงชื่อแล้ว และไม่ใช่ batch log ล้วน)
     let studentAction = 'skipped-guest';
-    if (!isGuest && cleanStr(student.fullName)) {
+    if (!isGuest && cleanStr(student.fullName) && !payload.logsOnly) {
       studentAction = upsertStudentRow(sheets.Students, student, progress, ts);
     }
 
-    // 2. บันทึกกิจกรรมลง ActivityLogs
-    sheets.ActivityLogs.appendRow([
-      ts,
-      displayCode,
-      displayName,
-      displayGrade,
-      displayRoom,
-      eventType,
-      detail,
-      Number(progress.stars || 0)
-    ]);
+    // 2. บันทึกกิจกรรมหลักลง ActivityLogs (ยกเว้นกรณีส่งเป็น batch SystemLogs อย่างเดียว)
+    if (!payload.logsOnly) {
+      sheets.ActivityLogs.appendRow([
+        ts,
+        displayCode,
+        displayName,
+        displayGrade,
+        displayRoom,
+        eventType,
+        detail,
+        Number(progress.stars || 0)
+      ]);
+    }
 
     // 3. หากเป็นผลสอบ ให้บันทึกรายละเอียดลง QuizLogs ด้วย
     if (payload.quiz) {
@@ -241,10 +257,34 @@ function doPost(e) {
       ]);
     }
 
+    // 5. หากมีชุด Logfile กิจกรรม (payload.logs) ให้เขียนลงแท็บ SystemLogs แบบ Batch ในครั้งเดียว
+    let writtenLogs = 0;
+    if (hasBatchLogs) {
+      const batchRows = payload.logs.map(function (lg) {
+        return [
+          formatThaiTimestamp(lg.timestamp),
+          cleanStr(lg.sessionId || ''),
+          cleanStr(lg.studentCode || displayCode),
+          cleanStr(lg.fullName || displayName),
+          cleanStr(lg.grade || displayGrade),
+          cleanStr(lg.classroom || displayRoom),
+          cleanStr(lg.page || ''),
+          cleanStr(lg.category || ''),
+          cleanStr(lg.action || ''),
+          cleanStr(lg.target || ''),
+          cleanStr(lg.detail || '')
+        ];
+      });
+      const startRow = sheets.SystemLogs.getLastRow() + 1;
+      sheets.SystemLogs.getRange(startRow, 1, batchRows.length, batchRows[0].length).setValues(batchRows);
+      writtenLogs = batchRows.length;
+    }
+
     return jsonResponse({
       ok: true,
       spreadsheetId: SPREADSHEET_ID,
       studentAction: studentAction,
+      writtenLogs: writtenLogs,
       timestamp: ts
     });
   } catch (err) {
