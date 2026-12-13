@@ -6,7 +6,17 @@
   'use strict';
 
   const STORAGE_KEY = 'mathplay_progress_v1';
+  const STUDENT_KEY = 'mathplay_student_v1';
+  const SYNC_QUEUE_KEY = 'mathplay_sync_queue_v1';
+  const SYNC_HISTORY_KEY = 'mathplay_sync_history_v1';
+  const WEBAPP_OVERRIDE_KEY = 'mathplay_sheets_webapp_url_v1';
   const DATA = window.MATH_DATA;
+  const SHEETS_CFG = window.MATH_SHEETS_CONFIG || {
+    spreadsheetId: '12tLQadd2IHCf0IxpRKmj2ZBmMhxLAbYFIaBD8yotNzc',
+    spreadsheetUrl: 'https://docs.google.com/spreadsheets/d/12tLQadd2IHCf0IxpRKmj2ZBmMhxLAbYFIaBD8yotNzc/edit',
+    webAppUrl: '',
+    autoSync: true
+  };
 
   /* ---------- Progress & Storage ---------- */
   function defaultProgress() {
@@ -68,6 +78,559 @@
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;');
+  }
+
+  /* ---------- Student Profile & Google Sheets Auto-Sync Engine ---------- */
+  function loadStudent() {
+    try {
+      const raw = localStorage.getItem(STUDENT_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      return parsed && parsed.fullName ? parsed : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function saveStudent(student) {
+    try {
+      if (student) {
+        localStorage.setItem(STUDENT_KEY, JSON.stringify(student));
+      } else {
+        localStorage.removeItem(STUDENT_KEY);
+      }
+    } catch (e) {
+      /* ignore */
+    }
+    updateStudentIndicators();
+  }
+
+  function getActiveWebAppUrl() {
+    try {
+      const override = (localStorage.getItem(WEBAPP_OVERRIDE_KEY) || '').trim();
+      if (override) return override;
+    } catch (e) {
+      /* ignore */
+    }
+    return (SHEETS_CFG.webAppUrl || '').trim();
+  }
+
+  function loadSyncQueue() {
+    try {
+      const raw = localStorage.getItem(SYNC_QUEUE_KEY);
+      const arr = raw ? JSON.parse(raw) : [];
+      return Array.isArray(arr) ? arr : [];
+    } catch (e) {
+      return [];
+    }
+  }
+
+  function saveSyncQueue(arr) {
+    try {
+      localStorage.setItem(SYNC_QUEUE_KEY, JSON.stringify(arr.slice(-100)));
+    } catch (e) {
+      /* ignore */
+    }
+  }
+
+  function appendLocalSyncHistory(payload) {
+    try {
+      const raw = localStorage.getItem(SYNC_HISTORY_KEY);
+      const arr = raw ? JSON.parse(raw) : [];
+      arr.push(payload);
+      localStorage.setItem(SYNC_HISTORY_KEY, JSON.stringify(arr.slice(-100)));
+    } catch (e) {
+      /* ignore */
+    }
+  }
+
+  function loadLocalSyncHistory() {
+    try {
+      const raw = localStorage.getItem(SYNC_HISTORY_KEY);
+      const arr = raw ? JSON.parse(raw) : [];
+      return Array.isArray(arr) ? arr : [];
+    } catch (e) {
+      return [];
+    }
+  }
+
+  let toastTimer = null;
+  function showSyncToast(msg) {
+    let el = document.getElementById('sync-toast');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'sync-toast';
+      el.className = 'sync-toast';
+      el.setAttribute('role', 'status');
+      el.setAttribute('aria-live', 'polite');
+      document.body.appendChild(el);
+    }
+    el.textContent = msg;
+    el.classList.remove('hidden');
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      el.classList.add('hidden');
+    }, 3400);
+  }
+
+  async function postPayloadToSheets(url, payload) {
+    // ใช้ text/plain + mode: no-cors เพื่อส่ง JSON ถึง Google Apps Script doPost() โดยไม่ติด CORS preflight
+    await fetch(url, {
+      method: 'POST',
+      mode: 'no-cors',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(payload)
+    });
+    return true;
+  }
+
+  async function flushSyncQueue(silent) {
+    const url = getActiveWebAppUrl();
+    const queue = loadSyncQueue();
+    if (!url || !navigator.onLine || queue.length === 0) {
+      updateStudentIndicators();
+      return { sent: 0, remaining: queue.length };
+    }
+
+    let sent = 0;
+    const remaining = [];
+    for (let i = 0; i < queue.length; i++) {
+      try {
+        await postPayloadToSheets(url, queue[i]);
+        sent += 1;
+      } catch (err) {
+        remaining.push(queue[i]);
+      }
+    }
+    saveSyncQueue(remaining);
+    updateStudentIndicators();
+    if (!silent && sent > 0) {
+      showSyncToast(`☁️ ซิงก์ข้อมูลค้างส่ง ${sent} รายการเข้า Google Sheet แล้ว`);
+    }
+    return { sent, remaining: remaining.length };
+  }
+
+  async function recordStudentEvent(eventType, detail, quizPayload) {
+    const student = loadStudent();
+    if (!student || !student.fullName) return false;
+
+    const progress = loadProgress();
+    const payload = {
+      spreadsheetId: SHEETS_CFG.spreadsheetId,
+      timestamp: new Date().toISOString(),
+      eventType: eventType,
+      detail: detail || '',
+      student: student,
+      progress: {
+        completedLessons: progress.completedLessons,
+        stars: progress.stars,
+        quizAttempts: progress.quizAttempts,
+        perfectQuizzes: progress.perfectQuizzes
+      },
+      quiz: quizPayload || null
+    };
+
+    appendLocalSyncHistory(payload);
+
+    const url = getActiveWebAppUrl();
+    if (SHEETS_CFG.autoSync !== false && url && navigator.onLine) {
+      try {
+        await postPayloadToSheets(url, payload);
+        showSyncToast(`☁️ บันทึก "${eventType}" ลง Google Sheet อัตโนมัติแล้ว`);
+        if (loadSyncQueue().length > 0) flushSyncQueue(true);
+        return true;
+      } catch (err) {
+        const q = loadSyncQueue();
+        q.push(payload);
+        saveSyncQueue(q);
+        showSyncToast('📦 เก็บข้อมูลไว้ในคิวออฟไลน์แล้ว (จะส่งอัตโนมัติเมื่อเชื่อมต่อ)');
+        updateStudentIndicators();
+        return false;
+      }
+    } else {
+      const q = loadSyncQueue();
+      q.push(payload);
+      saveSyncQueue(q);
+      if (!url) {
+        showSyncToast('💾 บันทึกข้อมูลนักเรียนในเครื่องแล้ว (รอครูเชื่อมต่อ Web App URL)');
+      } else {
+        showSyncToast('📦 ออฟไลน์ — เก็บเข้าคิวซิงก์ Google Sheet อัตโนมัติแล้ว');
+      }
+      updateStudentIndicators();
+      return false;
+    }
+  }
+
+  function updateStudentIndicators() {
+    const student = loadStudent();
+    const connected = Boolean(getActiveWebAppUrl());
+    const pending = loadSyncQueue().length;
+
+    const navBtn = document.getElementById('nav-student-btn');
+    if (navBtn) {
+      navBtn.classList.toggle('signed-in', Boolean(student));
+      if (student) {
+        const roomTxt = student.classroom ? `/${student.classroom}` : '';
+        navBtn.innerHTML = `<span class="sync-dot ${connected ? 'connected' : ''}"></span><span>👤 ${escapeHtml(student.fullName)} (${escapeHtml(student.grade)}${escapeHtml(roomTxt)})</span>`;
+      } else {
+        navBtn.innerHTML = `<span>👤 ลงชื่อนักเรียน</span>`;
+      }
+    }
+
+    const homeBar = document.getElementById('home-student-bar');
+    if (homeBar) {
+      homeBar.classList.toggle('unsigned', !student);
+      if (student) {
+        const roomTxt = student.classroom ? `/${student.classroom}` : '';
+        homeBar.innerHTML = `
+          <div>
+            <strong>👤 ${escapeHtml(student.fullName)}</strong> (${escapeHtml(student.grade)}${escapeHtml(roomTxt)} • เลขที่/รหัส ${escapeHtml(student.studentCode || '-')})
+            <div style="font-size:0.8rem; color:var(--text-muted); margin-top:2px;">
+              ${connected ? '🟢 เชื่อมต่อ Google Sheet อัตโนมัติแล้ว' : '🟡 เก็บข้อมูลลงคิวอัตโนมัติ (รอครูวาง Web App URL)'}
+              ${pending > 0 ? ` • ค้างส่ง ${pending} รายการ` : ''}
+            </div>
+          </div>
+          <button type="button" class="btn btn-outline btn-sm" data-open-student-modal>จัดการ / Sheet</button>
+        `;
+      } else {
+        homeBar.innerHTML = `
+          <div>
+            <strong>👤 ยังไม่ได้ลงชื่อนักเรียน</strong>
+            <div style="font-size:0.8rem; color:var(--text-muted); margin-top:2px;">ลงชื่อเพื่อบันทึกความคืบหน้าและคะแนนสอบลง Google Sheet อัตโนมัติ</div>
+          </div>
+          <button type="button" class="btn btn-primary btn-sm" data-open-student-modal>ลงชื่อนักเรียน</button>
+        `;
+      }
+    }
+
+    const quizBar = document.getElementById('quiz-student-bar');
+    if (quizBar) {
+      quizBar.classList.toggle('unsigned', !student);
+      if (student) {
+        const roomTxt = student.classroom ? `/${student.classroom}` : '';
+        quizBar.innerHTML = `
+          <div>
+            <strong>👤 ผู้เข้าสอบ: ${escapeHtml(student.fullName)}</strong> (${escapeHtml(student.grade)}${escapeHtml(roomTxt)} • รหัส/เลขที่ ${escapeHtml(student.studentCode || '-')})
+            <div style="font-size:0.82rem; color:var(--text-muted);">ผลสอบจะถูกบันทึกอัตโนมัติไปยัง Google Sheet เมื่อส่งข้อสอบเสร็จ</div>
+          </div>
+          <button type="button" class="btn btn-outline btn-sm" data-open-student-modal>เปลี่ยนชื่อ / ตั้งค่า</button>
+        `;
+      } else {
+        quizBar.innerHTML = `
+          <div>
+            <strong>📌 แนะนำให้ลงชื่อนักเรียนก่อนเริ่มทำแบบทดสอบ</strong>
+            <div style="font-size:0.82rem; color:var(--text-muted);">เพื่อให้ระบบบันทึกคะแนนสอบของคุณลง Google Sheet ของครูผู้สอนโดยอัตโนมัติ</div>
+          </div>
+          <button type="button" class="btn btn-primary btn-sm" data-open-student-modal>👤 ลงชื่อนักเรียน</button>
+        `;
+      }
+    }
+  }
+
+  function exportLocalCsvBackup() {
+    const history = loadLocalSyncHistory();
+    const student = loadStudent();
+    const progress = loadProgress();
+    const rows = [
+      ['วัน-เวลา', 'รหัสนักเรียน/เลขที่', 'ชื่อ-นามสกุล', 'ระดับชั้น', 'ห้อง', 'ประเภทกิจกรรม', 'รายละเอียด', 'คะแนน', 'เต็ม', 'ร้อยละ', 'ดาวรวม']
+    ];
+
+    if (history.length === 0 && student) {
+      rows.push([
+        new Date().toLocaleString('th-TH'),
+        student.studentCode || '',
+        student.fullName || '',
+        student.grade || '',
+        student.classroom || '',
+        'สรุปความคืบหน้าปัจจุบัน',
+        `เรียนจบ ${progress.completedLessons.length} บท`,
+        '',
+        '',
+        '',
+        progress.stars
+      ]);
+    } else {
+      history.forEach((h) => {
+        const s = h.student || {};
+        const q = h.quiz || {};
+        rows.push([
+          h.timestamp || '',
+          s.studentCode || '',
+          s.fullName || '',
+          s.grade || '',
+          s.classroom || '',
+          h.eventType || '',
+          h.detail || '',
+          q.score !== undefined ? q.score : '',
+          q.total !== undefined ? q.total : '',
+          q.percent !== undefined ? q.percent : '',
+          h.progress ? h.progress.stars : ''
+        ]);
+      });
+    }
+
+    const csvContent =
+      '\uFEFF' +
+      rows
+        .map((r) => r.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(','))
+        .join('\r\n');
+
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `MathPlay-Student-Data-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  }
+
+  function initStudentModal() {
+    // ฉีดปุ่มลงชื่อนักเรียนในแถบ Header ของทุกหน้า
+    const headerStars = document.querySelector('.nav-stars');
+    if (headerStars && !document.getElementById('nav-student-btn')) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.id = 'nav-student-btn';
+      btn.className = 'nav-student-btn';
+      btn.setAttribute('data-open-student-modal', '');
+      headerStars.parentNode.insertBefore(btn, headerStars);
+    }
+
+    let modalEl = null;
+    let activeTab = 'student';
+
+    function renderModalBody() {
+      if (!modalEl) return;
+      const student = loadStudent() || { fullName: '', studentCode: '', grade: 'ป.4', classroom: '' };
+      const activeUrl = getActiveWebAppUrl();
+      const pending = loadSyncQueue().length;
+      const historyCount = loadLocalSyncHistory().length;
+
+      const bodyEl = modalEl.querySelector('#student-modal-body');
+      modalEl.querySelectorAll('[data-smodal-tab]').forEach((b) => {
+        b.classList.toggle('active', b.dataset.smodalTab === activeTab);
+      });
+
+      if (activeTab === 'student') {
+        bodyEl.innerHTML = `
+          <form id="student-profile-form">
+            <div class="student-form-grid">
+              <div class="form-group full">
+                <label for="st-fullname">ชื่อ-นามสกุล นักเรียน *</label>
+                <input type="text" id="st-fullname" class="form-input" required placeholder="เช่น เด็กหญิงน้ำใส ใจดี" value="${escapeHtml(student.fullName)}">
+              </div>
+              <div class="form-group">
+                <label for="st-code">เลขที่ / รหัสนักเรียน *</label>
+                <input type="text" id="st-code" class="form-input" required placeholder="เช่น 12 หรือ 660412" value="${escapeHtml(student.studentCode)}">
+              </div>
+              <div class="form-group">
+                <label for="st-grade">ระดับชั้น *</label>
+                <select id="st-grade" class="form-select">
+                  <option value="ป.4" ${student.grade === 'ป.4' ? 'selected' : ''}>ประถมศึกษาปีที่ 4 (ป.4)</option>
+                  <option value="ป.5" ${student.grade === 'ป.5' ? 'selected' : ''}>ประถมศึกษาปีที่ 5 (ป.5)</option>
+                  <option value="ป.6" ${student.grade === 'ป.6' ? 'selected' : ''}>ประถมศึกษาปีที่ 6 (ป.6)</option>
+                </select>
+              </div>
+              <div class="form-group full">
+                <label for="st-room">ห้องเรียน (ถ้ามี)</label>
+                <input type="text" id="st-room" class="form-input" placeholder="เช่น 1 หรือ 2" value="${escapeHtml(student.classroom || '')}">
+              </div>
+            </div>
+
+            <div class="sync-info-card">
+              <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:6px;">
+                <strong>สถานะการจัดเก็บอัตโนมัติ (Google Sheet)</strong>
+                <span class="sync-pill ${activeUrl ? 'ok' : 'wait'}">${activeUrl ? '🟢 เชื่อมต่อแล้ว' : '🟡 รอวาง Web App URL'}</span>
+              </div>
+              <div>บันทึกอัตโนมัติทุกครั้งที่: ลงชื่อ, เรียนจบบทเรียน, ตอบโจทย์คิดเร็ว และทำแบบทดสอบเสร็จ</div>
+              <div style="margin-top:4px; font-size:0.82rem;">บันทึกในเครื่อง: ${historyCount} รายการ | คิวรอซิงก์: ${pending} รายการ</div>
+            </div>
+
+            <div style="display:flex; gap:10px; flex-wrap:wrap; justify-content:space-between; align-items:center;">
+              <button type="submit" class="btn btn-primary">💾 บันทึกและเปิดเก็บข้อมูลอัตโนมัติ</button>
+              <div style="display:flex; gap:8px;">
+                ${pending > 0 ? `<button type="button" id="btn-flush-queue" class="btn btn-soft btn-sm">🔄 ซิงก์ (${pending})</button>` : ''}
+                ${loadStudent() ? `<button type="button" id="btn-signout-student" class="btn btn-outline btn-sm">สลับนักเรียน</button>` : ''}
+              </div>
+            </div>
+          </form>
+        `;
+
+        bodyEl.querySelector('#student-profile-form').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const profile = {
+            fullName: bodyEl.querySelector('#st-fullname').value.trim(),
+            studentCode: bodyEl.querySelector('#st-code').value.trim(),
+            grade: bodyEl.querySelector('#st-grade').value,
+            classroom: bodyEl.querySelector('#st-room').value.trim(),
+            registeredAt: new Date().toISOString()
+          };
+          if (!profile.fullName || !profile.studentCode) return;
+          const isUpdate = Boolean(loadStudent());
+          saveStudent(profile);
+          await recordStudentEvent(
+            isUpdate ? 'อัปเดตข้อมูลนักเรียน' : 'ลงทะเบียนนักเรียน',
+            `${profile.fullName} (${profile.grade}${profile.classroom ? '/' + profile.classroom : ''})`
+          );
+          modalEl.classList.add('hidden');
+        });
+
+        const flushBtn = bodyEl.querySelector('#btn-flush-queue');
+        if (flushBtn) {
+          flushBtn.addEventListener('click', async () => {
+            await flushSyncQueue(false);
+            renderModalBody();
+          });
+        }
+
+        const signOutBtn = bodyEl.querySelector('#btn-signout-student');
+        if (signOutBtn) {
+          signOutBtn.addEventListener('click', () => {
+            saveStudent(null);
+            renderModalBody();
+          });
+        }
+      } else {
+        bodyEl.innerHTML = `
+          <div class="sync-info-card" style="margin-top:0;">
+            <div><strong>📊 Google Sheet ID เป้าหมาย:</strong></div>
+            <div style="font-family:monospace; font-size:0.84rem; word-break:break-all; color:var(--primary-dark); margin:4px 0 8px;">${escapeHtml(SHEETS_CFG.spreadsheetId)}</div>
+            <a href="${escapeHtml(SHEETS_CFG.spreadsheetUrl)}" target="_blank" rel="noopener" class="btn btn-soft btn-sm">🔗 เปิดดู Google Sheet</a>
+          </div>
+
+          <div class="form-group" style="margin-bottom:12px;">
+            <label for="teacher-webapp-url">Google Apps Script Web App URL (ลงท้ายด้วย /exec)</label>
+            <input type="url" id="teacher-webapp-url" class="form-input" placeholder="https://script.google.com/macros/s/.../exec" value="${escapeHtml(activeUrl)}">
+            <div style="font-size:0.8rem; color:var(--text-light); margin-top:5px;">
+              วางลิงก์หลัง Deploy ไฟล์ <code>google-apps-script/Code.gs</code> ใน Google Sheet เพื่อส่งข้อมูลอัตโนมัติ (และนำไปวางใน <code>assets/js/sheets-config.js</code> เพื่อให้เครื่องนักเรียนทุกคนเชื่อมต่ออัตโนมัติ)
+            </div>
+          </div>
+
+          <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px;">
+            <button type="button" id="btn-save-webapp" class="btn btn-primary btn-sm">💾 บันทึก URL &amp; ซิงก์คิว (${pending})</button>
+            <button type="button" id="btn-test-webapp" class="btn btn-outline btn-sm">🧪 ทดสอบส่งข้อมูล</button>
+            <button type="button" id="btn-export-csv" class="btn btn-soft btn-sm">📥 ส่งออก CSV สำรอง</button>
+          </div>
+
+          <div class="sync-info-card" style="margin-bottom:0; font-size:0.82rem;">
+            <strong>โครงสร้างชีตที่จะสร้างอัตโนมัติใน Google Sheet:</strong>
+            <ul style="margin:6px 0 0; padding-left:18px;">
+              <li><strong>Students</strong> — ทะเบียนนักเรียนและสรุปความคืบหน้าล่าสุด (อัปเดตแถวเดิมไม่ซ้ำ)</li>
+              <li><strong>QuizLogs</strong> — ประวัติคะแนนสอบทุกครั้งพร้อมเวลาและเปอร์เซ็นต์</li>
+              <li><strong>ActivityLogs</strong> — บันทึกกิจกรรมการเรียนทั้งหมดเรียงตามเวลา</li>
+            </ul>
+          </div>
+        `;
+
+        bodyEl.querySelector('#btn-save-webapp').addEventListener('click', async () => {
+          const val = bodyEl.querySelector('#teacher-webapp-url').value.trim();
+          try {
+            if (val) localStorage.setItem(WEBAPP_OVERRIDE_KEY, val);
+            else localStorage.removeItem(WEBAPP_OVERRIDE_KEY);
+          } catch (e) {
+            /* ignore */
+          }
+          updateStudentIndicators();
+          if (val) {
+            const res = await flushSyncQueue(false);
+            if (res.sent === 0) showSyncToast('✅ บันทึก Web App URL เรียบร้อยแล้ว');
+          } else {
+            showSyncToast('ล้างการตั้งค่า Web App URL ในเครื่องนี้แล้ว');
+          }
+          renderModalBody();
+        });
+
+        bodyEl.querySelector('#btn-test-webapp').addEventListener('click', async () => {
+          const url = bodyEl.querySelector('#teacher-webapp-url').value.trim();
+          if (!url) {
+            showSyncToast('กรุณาวาง Google Apps Script Web App URL ก่อนทดสอบ');
+            return;
+          }
+          try {
+            localStorage.setItem(WEBAPP_OVERRIDE_KEY, url);
+          } catch (e) {
+            /* ignore */
+          }
+          const testPayload = {
+            spreadsheetId: SHEETS_CFG.spreadsheetId,
+            timestamp: new Date().toISOString(),
+            eventType: 'ทดสอบการเชื่อมต่อ',
+            detail: 'ส่งข้อมูลทดสอบจากเว็บไซต์ MathPlay ป.4–ป.6',
+            student: loadStudent() || { fullName: 'นักเรียนทดสอบ ระบบ', studentCode: 'TEST-01', grade: 'ป.6', classroom: '1' },
+            progress: loadProgress(),
+            quiz: null
+          };
+          try {
+            await postPayloadToSheets(url, testPayload);
+            showSyncToast('🧪 ส่งข้อมูลทดสอบแล้ว! กรุณาตรวจสอบแท็บ Students / ActivityLogs ใน Google Sheet');
+          } catch (err) {
+            showSyncToast('❌ ส่งข้อมูลทดสอบไม่สำเร็จ กรุณาตรวจสอบ Web App URL และการเชื่อมต่ออินเทอร์เน็ต');
+          }
+        });
+
+        bodyEl.querySelector('#btn-export-csv').addEventListener('click', exportLocalCsvBackup);
+      }
+    }
+
+    function openModal(tab) {
+      activeTab = tab || 'student';
+      if (!modalEl) {
+        modalEl = document.createElement('div');
+        modalEl.className = 'qr-modal-backdrop';
+        modalEl.setAttribute('role', 'dialog');
+        modalEl.setAttribute('aria-modal', 'true');
+        modalEl.setAttribute('aria-label', 'ระบบจัดเก็บข้อมูลนักเรียน Google Sheet');
+        modalEl.innerHTML = `
+          <div class="student-modal">
+            <button type="button" class="qr-modal-close" aria-label="ปิดหน้าต่าง">✕</button>
+            <h3 style="margin-bottom:2px;">📋 ระบบจัดเก็บข้อมูลนักเรียนอัตโนมัติ</h3>
+            <p style="font-size:0.84rem; color:var(--text-muted); margin-bottom:0;">บันทึกความคืบหน้าและคะแนนสอบลง Google Sheet อัตโนมัติ</p>
+            <div class="student-modal-tabs">
+              <button type="button" class="tab-btn active" data-smodal-tab="student">👤 ข้อมูลนักเรียน</button>
+              <button type="button" class="tab-btn" data-smodal-tab="teacher">⚙️ ตั้งค่า Sheet (ครู)</button>
+            </div>
+            <div id="student-modal-body"></div>
+          </div>
+        `;
+        modalEl.addEventListener('click', (e) => {
+          if (e.target === modalEl || e.target.closest('.qr-modal-close')) {
+            modalEl.classList.add('hidden');
+            return;
+          }
+          const tabBtn = e.target.closest('[data-smodal-tab]');
+          if (tabBtn) {
+            activeTab = tabBtn.dataset.smodalTab;
+            renderModalBody();
+          }
+        });
+        document.body.appendChild(modalEl);
+      } else {
+        modalEl.classList.remove('hidden');
+      }
+      renderModalBody();
+    }
+
+    document.addEventListener('click', (e) => {
+      const openBtn = e.target.closest('[data-open-student-modal]');
+      if (openBtn) {
+        openModal(openBtn.dataset.openStudentModal || 'student');
+      }
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && modalEl && !modalEl.classList.contains('hidden')) {
+        modalEl.classList.add('hidden');
+      }
+    });
+
+    window.addEventListener('online', () => {
+      flushSyncQueue(false);
+    });
+
+    updateStudentIndicators();
+    flushSyncQueue(true);
   }
 
   /* ---------- Shared Navigation ---------- */
@@ -190,6 +753,7 @@
             saveProgress(p);
             const statStars = document.getElementById('stat-stars');
             if (statStars) statStars.textContent = p.stars;
+            recordStudentEvent('ตอบโจทย์คิดเร็วถูก', `${gradeObj.short}: ${item.question}`);
           } else {
             btn.classList.add('wrong');
             buttons[item.answer].classList.add('correct');
@@ -420,6 +984,9 @@
           p.stars += 2;
         }
         saveProgress(p);
+        if (!exists) {
+          recordStudentEvent('เรียนจบบทเรียน', `${lesson.code}: ${lesson.title}`);
+        }
         renderSidebar();
         renderLessonContent();
       });
@@ -654,6 +1221,18 @@
       p.stars += earnedStars;
       if (pct === 100) p.perfectQuizzes += 1;
       saveProgress(p);
+
+      const scopeGradeLabel = gradeSelect.options[gradeSelect.selectedIndex] ? gradeSelect.options[gradeSelect.selectedIndex].textContent : gradeSelect.value;
+      const scopeLessonLabel = lessonSelect.options[lessonSelect.selectedIndex] ? lessonSelect.options[lessonSelect.selectedIndex].textContent : lessonSelect.value;
+      const scopeText = `${scopeGradeLabel} | ${scopeLessonLabel}`;
+      recordStudentEvent('ทำแบบทดสอบเสร็จ', `${scopeText} (${state.score}/${total} = ${pct}%)`, {
+        scope: scopeText,
+        score: state.score,
+        total: total,
+        percent: pct,
+        elapsedSec: state.useTimer ? state.elapsedSec : 0,
+        earnedStars: earnedStars
+      });
 
       let ratingText = 'พยายามได้ดีมาก ลองทบทวนบทเรียนแล้วมาลุยใหม่นะ!';
       let starIcons = '⭐';
@@ -1123,6 +1702,15 @@
         );
       }
 
+      if (hasAny(q, ['google sheet', 'sheet', 'ชีต', 'ลงชื่อ', 'ข้อมูลนักเรียน', 'บันทึกคะแนน', 'ส่งคะแนน', 'เก็บข้อมูล', 'ซิงก์', 'sync'])) {
+        const st = loadStudent();
+        return (
+          `<p><strong>📊 ระบบจัดเก็บข้อมูลนักเรียนอัตโนมัติ (Google Sheet):</strong></p>` +
+          `<p>${st ? `ลงชื่อปัจจุบัน: <strong>${escapeHtml(st.fullName)} (${escapeHtml(st.grade)})</strong>` : 'ยังไม่ได้ลงชื่อนักเรียน'} — เมื่อลงชื่อแล้ว ระบบจะบันทึกความคืบหน้า บทที่เรียนจบ ดาวสะสม และคะแนนแบบทดสอบลง Google Sheet (<code>Students</code>, <code>QuizLogs</code>, <code>ActivityLogs</code>) อัตโนมัติ พร้อมคิวสำรองเมื่อออฟไลน์ครับ</p>` +
+          `<div class="chat-link-row"><button type="button" class="chat-link-btn" style="border:none; cursor:pointer;" data-open-student-modal="student">👤 ลงชื่อนักเรียน</button><button type="button" class="chat-link-btn" style="border:none; cursor:pointer;" data-open-student-modal="teacher">⚙️ ตั้งค่า Google Sheet</button></div>`
+        );
+      }
+
       if (hasAny(q, ['qr', 'คิวอาร์', 'สแกน', 'แชร์เว็บ', 'ลิงก์เว็บ', 'url'])) {
         return (
           `<p><strong>📱 QR Code สำหรับเข้าสู่เว็บไซต์ MathPlay ป.4–ป.6:</strong></p>` +
@@ -1513,6 +2101,7 @@
   /* ---------- Bootstrap ---------- */
   document.addEventListener('DOMContentLoaded', () => {
     initNav();
+    initStudentModal();
     initOfflineChatbot();
     initQrTools();
     const page = document.body.dataset.page;
