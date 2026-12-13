@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MathPlay ป.4–ป.6 | คลังเรียนรู้คณิตศาสตร์ ชั้นประถมศึกษาตอนปลาย</title>
+  <meta name="description" content="เว็บไซต์สื่อการเรียนรู้รายวิชาคณิตศาสตร์ ชั้นประถมศึกษาตอนปลาย ป.4–ป.6 ครบทั้งบทเรียน ตัวอย่างวิธีคิดทีละขั้น แบบฝึกหัดโต้ตอบ และห้องทดลองเรขาคณิต">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@500;600;700&family=Sarabun:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/css/style.css">
+  <script defer src="assets/js/data.js"></script>
+  <script defer src="assets/js/app.js"></script>
+</head>
+<body data-page="home">
+  <!-- Header -->
+  <header class="site-header">
+    <div class="container nav-wrap">
+      <a href="index.html" class="brand">
+        <div class="brand-logo" aria-hidden="true">π</div>
+        <div>
+          <div class="brand-title">MathPlay ป.4–ป.6</div>
+          <div class="brand-sub">คณิตศาสตร์ประถมศึกษาตอนปลาย</div>
+        </div>
+      </a>
+
+      <nav class="nav-links" id="nav-links" aria-label="เมนูหลัก">
+        <a href="index.html" class="nav-link active">🏠 หน้าหลัก</a>
+        <a href="lessons.html" class="nav-link">📖 บทเรียน</a>
+        <a href="quiz.html" class="nav-link">🎯 แบบทดสอบ</a>
+        <a href="formulas.html" class="nav-link">📐 คลังสูตร &amp; ทดลอง</a>
+      </nav>
+
+      <div style="display:flex; align-items:center; gap:10px;">
+        <div class="nav-stars" title="ดาวสะสมของคุณ">⭐ <span data-star-count>0</span> ดาว</div>
+        <button type="button" class="menu-toggle" id="menu-toggle" aria-label="เปิดเมนูนำทาง" aria-expanded="false">☰</button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- Hero Section -->
+    <section class="hero">
+      <div class="container hero-grid">
+        <div>
+          <div class="hero-eyebrow">📚 อ้างอิงหลักสูตรแกนกลาง สสวท. (ป.4 – ป.6)</div>
+          <h1>เรียนคณิตศาสตร์ประถมปลาย ให้ <span>เข้าใจง่าย สนุก</span> และทำข้อสอบได้จริง</h1>
+          <p class="hero-desc">
+            รวบรวมสรุปบทเรียน ป.4, ป.5 และ ป.6 ครบ 15 บทสำคัญ พร้อมตัวอย่างวิธีคิดทีละขั้น แผนภาพเข้าใจง่าย คลังข้อสอบ 45 ข้อตรวจคำตอบทันที และห้องทดลองเรขาคณิตแบบปรับค่าได้
+          </p>
+          <div class="hero-actions">
+            <a href="lessons.html" class="btn btn-primary">📖 เริ่มเรียนตามบทเรียน</a>
+            <a href="quiz.html" class="btn btn-accent">🎯 ตะลุยแบบทดสอบ</a>
+            <a href="formulas.html" class="btn btn-outline">📐 คลังสูตร &amp; สูตรคูณ</a>
+          </div>
+        </div>
+
+        <aside class="hero-card" aria-label="สรุปความคืบหน้าการเรียน">
+          <img src="assets/images/hero-math.jpg" alt="นักเรียนประถมศึกษาตอนปลายกำลังสนุกกับการเรียนรู้คณิตศาสตร์และรูปทรงเรขาคณิต" class="hero-illustration">
+          <div class="hero-card-header">
+            <h2 style="font-size:1.15rem; margin:0;">📊 ความคืบหน้าของฉัน</h2>
+            <button type="button" id="reset-progress-btn" class="btn btn-outline btn-sm" style="padding:5px 10px; font-size:0.78rem;">รีเซ็ต</button>
+          </div>
+          <div class="hero-stats">
+            <div class="stat-box">
+              <div class="stat-num" id="stat-lessons">0/15</div>
+              <div class="stat-label">บทที่เรียนจบ</div>
+            </div>
+            <div class="stat-box">
+              <div class="stat-num" id="stat-stars" style="color:var(--accent);">0</div>
+              <div class="stat-label">ดาวสะสม</div>
+            </div>
+            <div class="stat-box">
+              <div class="stat-num" id="stat-quizzes" style="color:var(--p4);">0</div>
+              <div class="stat-label">ครั้งที่สอบ</div>
+            </div>
+          </div>
+          <div class="progress-wrap">
+            <div class="progress-head">
+              <span>ความก้าวหน้ารวม ป.4–ป.6</span>
+              <span id="progress-percent">0%</span>
+            </div>
+            <div class="progress-bar">
+              <div class="progress-fill" id="progress-fill"></div>
+            </div>
+          </div>
+          <p style="font-size:0.84rem; color:var(--text-light); margin:12px 0 0;">
+            * ข้อมูลความคืบหน้าบันทึกอัตโนมัติในเบราว์เซอร์เครื่องนี้ (ใช้งานแบบ Offline ได้)
+          </p>
+        </aside>
+      </div>
+    </section>
+
+    <!-- Choose Grade Level -->
+    <section class="section">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <h2 class="section-title">เลือกเรียนตามระดับชั้น</h2>
+            <p class="section-sub">ครอบคลุมหัวข้อหลักของชั้นประถมศึกษาตอนปลาย แยกสีชัดเจนอ่านง่าย</p>
+          </div>
+          <a href="lessons.html" class="btn btn-soft btn-sm">ดูบทเรียนทั้งหมด →</a>
+        </div>
+
+        <div class="grade-grid">
+          <!-- ป.4 -->
+          <article class="grade-card p4">
+            <div class="grade-card-media">
+              <img src="assets/images/grade-p4.jpg" alt="ภาพประกอบคณิตศาสตร์ ป.4 เศษส่วน เรขาคณิต นาฬิกา และแผนภูมิแท่ง">
+            </div>
+            <div class="grade-card-body">
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                <span class="grade-pill">ชั้นประถมศึกษาปีที่ 4</span>
+                <span id="grade-progress-p4" style="font-size:0.82rem; font-weight:700; color:var(--p4);">เรียนแล้ว 0/5 บท</span>
+              </div>
+              <h3>ปูพื้นฐานเลขใหญ่ เศษส่วน และพื้นที่</h3>
+              <ul class="grade-topics">
+                <li>จำนวนนับมากกว่า 100,000 และการประมาณค่า</li>
+                <li>เศษส่วนแท้ เศษเกิน และการบวก ลบ เศษส่วน</li>
+                <li>ทศนิยมไม่เกิน 3 ตำแหน่ง และการบวก ลบ</li>
+                <li>มุม และพื้นที่-รอบรูปสี่เหลี่ยมมุมฉาก</li>
+                <li>การคำนวณเวลาและการอ่านแผนภูมิแท่ง</li>
+              </ul>
+              <div class="grade-footer">
+                <a href="lessons.html?grade=p4" class="btn btn-primary btn-sm" style="background:var(--p4); box-shadow:none;">เข้าบทเรียน ป.4</a>
+                <a href="quiz.html?grade=p4" class="btn btn-outline btn-sm">ทำควิซ ป.4</a>
+              </div>
+            </div>
+          </article>
+
+          <!-- ป.5 -->
+          <article class="grade-card p5">
+            <div class="grade-card-media">
+              <img src="assets/images/grade-p5.jpg" alt="ภาพประกอบคณิตศาสตร์ ป.5 ลูกบาศก์ปริมาตร กราฟเส้น ตราชั่ง และร้อยละ">
+            </div>
+            <div class="grade-card-body">
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                <span class="grade-pill">ชั้นประถมศึกษาปีที่ 5</span>
+                <span id="grade-progress-p5" style="font-size:0.82rem; font-weight:700; color:var(--p5);">เรียนแล้ว 0/5 บท</span>
+              </div>
+              <h3>ต่อยอดเศษส่วน ร้อยละ และปริมาตร</h3>
+              <ul class="grade-topics">
+                <li>การคูณ การหารเศษส่วน และโจทย์ระคน</li>
+                <li>การคูณ หารทศนิยม และการเปลี่ยนหน่วยวัด</li>
+                <li>บัญญัติไตรยางศ์ ร้อยละ กำไร-ขาดทุน ลดราคา</li>
+                <li>รูปสี่เหลี่ยมและปริมาตรทรงสี่เหลี่ยมมุมฉาก</li>
+                <li>แผนภูมิแท่งเปรียบเทียบและกราฟเส้น</li>
+              </ul>
+              <div class="grade-footer">
+                <a href="lessons.html?grade=p5" class="btn btn-primary btn-sm" style="background:var(--p5); box-shadow:none;">เข้าบทเรียน ป.5</a>
+                <a href="quiz.html?grade=p5" class="btn btn-outline btn-sm">ทำควิซ ป.5</a>
+              </div>
+            </div>
+          </article>
+
+          <!-- ป.6 -->
+          <article class="grade-card p6">
+            <div class="grade-card-media">
+              <img src="assets/images/grade-p6.jpg" alt="ภาพประกอบคณิตศาสตร์ ป.6 วงเวียนวาดวงกลม ปริซึม พีระมิด แผนภูมิวงกลม และมาตราส่วนแผนที่">
+            </div>
+            <div class="grade-card-body">
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                <span class="grade-pill">ชั้นประถมศึกษาปีที่ 6</span>
+                <span id="grade-progress-p6" style="font-size:0.82rem; font-weight:700; color:var(--p6);">เรียนแล้ว 0/5 บท</span>
+              </div>
+              <h3>พิชิต ห.ร.ม. ค.ร.น. วงกลม เตรียมสอบ ม.1</h3>
+              <ul class="grade-topics">
+                <li>ตัวประกอบ จำนวนเฉพาะ ห.ร.ม. และ ค.ร.น.</li>
+                <li>อัตราส่วน มาตราส่วนแผนที่ และร้อยละประยุกต์</li>
+                <li>สามเหลี่ยม หลายเหลี่ยม และวงกลม (2πr, πr²)</li>
+                <li>รูปเรขาคณิตสามมิติและปริมาตรของปริซึม</li>
+                <li>แบบรูปความสัมพันธ์และแผนภูมิรูปวงกลม</li>
+              </ul>
+              <div class="grade-footer">
+                <a href="lessons.html?grade=p6" class="btn btn-primary btn-sm" style="background:var(--p6); box-shadow:none;">เข้าบทเรียน ป.6</a>
+                <a href="quiz.html?grade=p6" class="btn btn-outline btn-sm">ทำควิซ ป.6</a>
+              </div>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Daily Quick Challenge -->
+    <section class="section">
+      <div class="container">
+        <div class="quick-box">
+          <div>
+            <span class="grade-pill" id="quick-grade-tag" style="background:rgba(255,255,255,0.18); color:#fff;">โจทย์ท้าทาย</span>
+            <h2>⚡ ลองคิดเร็ว 1 ข้อ รับดาวทันที!</h2>
+            <p>อุ่นเครื่องสมองด้วยโจทย์สุ่มจากคลัง ป.4–ป.6 ตอบถูกได้ +1 ดาวสะสมทันที หรือกดเปลี่ยนโจทย์เพื่อฝึกต่อได้เลย</p>
+            <div style="margin-top:18px; display:flex; gap:10px; flex-wrap:wrap;">
+              <button type="button" id="quick-next-btn" class="btn btn-accent btn-sm">🎲 สุ่มโจทย์ข้อใหม่</button>
+              <a href="quiz.html" class="btn btn-sm" style="background:rgba(255,255,255,0.16); color:#fff;">ไปหน้าข้อสอบชุดเต็ม →</a>
+            </div>
+          </div>
+
+          <div class="quick-quiz-card">
+            <div class="quick-question" id="quick-question">กำลังโหลดโจทย์...</div>
+            <div class="quick-choices" id="quick-choices"></div>
+            <div class="quick-feedback" id="quick-feedback"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Highlights -->
+    <section class="section">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <h2 class="section-title">เครื่องมือช่วยเรียนในเว็บไซต์</h2>
+            <p class="section-sub">ออกแบบให้เด็กฝึกคิดด้วยตัวเอง ไม่ใช่แค่ท่องจำ</p>
+          </div>
+        </div>
+
+        <div class="feature-grid">
+          <div class="feature-card">
+            <img src="assets/images/grade-p4.jpg" alt="ตัวอย่างบทเรียนและแผนภาพประกอบ" class="feature-thumb">
+            <h3>🪜 เฉลยวิธีทำทีละขั้น</h3>
+            <p>ในทุกบทเรียนมีตัวอย่างโจทย์ที่กดเปิดดูทีละขั้นตอนได้ ฝึกให้นักเรียนลองคิดตามก่อนดูคำตอบสุดท้าย</p>
+            <a href="lessons.html" style="font-weight:700; margin-top:auto;">เปิดดูบทเรียน →</a>
+          </div>
+          <div class="feature-card">
+            <img src="assets/images/geometry-lab.jpg" alt="ห้องทดลองเรขาคณิตจำลองและรูปทรงสามมิติ" class="feature-thumb">
+            <h3>🧪 ห้องทดลองเรขาคณิตจำลอง</h3>
+            <p>เลื่อนแถบปรับขนาดสี่เหลี่ยม สามเหลี่ยม วงกลม และกล่อง 3 มิติ แล้วเห็นรูปและค่าพื้นที่/ปริมาตรเปลี่ยนตามจริง</p>
+            <a href="formulas.html" style="font-weight:700; margin-top:auto;">ทดลองเล่นเลย →</a>
+          </div>
+          <div class="feature-card">
+            <img src="assets/images/quiz-trophy.jpg" alt="แบบทดสอบโต้ตอบพร้อมถ้วยรางวัลและดาวสะสม" class="feature-thumb">
+            <h3>🎯 คลังข้อสอบ 45 ข้อพร้อมเฉลย</h3>
+            <p>เลือกสอบแยกตามระดับชั้นหรือรายบทเรียนได้ มีโหมดจับเวลา สรุปคะแนน และอธิบายวิธีคิดทุกข้อ</p>
+            <a href="quiz.html" style="font-weight:700; margin-top:auto;">เริ่มทำแบบทดสอบ →</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Badges -->
+    <section class="section">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <h2 class="section-title">🏅 เหรียญรางวัลแห่งความสำเร็จ</h2>
+            <p class="section-sub">เรียนจบบทเรียนและทำแบบทดสอบเพื่อปลดล็อกเหรียญรางวัลทั้งหมด 6 แบบ</p>
+          </div>
+        </div>
+        <div class="badges-row" id="badges-container"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-grid">
+      <div>
+        <strong style="color:#fff; font-family:var(--font-heading); font-size:1.05rem;">MathPlay ป.4–ป.6</strong>
+        <div style="font-size:0.88rem; margin-top:4px;">สื่อการเรียนรู้รายวิชาคณิตศาสตร์ ชั้นประถมศึกษาตอนปลาย (ป.4 – ป.6)</div>
+      </div>
+      <div class="footer-links">
+        <a href="index.html">หน้าหลัก</a>
+        <a href="lessons.html">บทเรียน</a>
+        <a href="quiz.html">แบบทดสอบ</a>
+        <a href="formulas.html">คลังสูตร &amp; ทดลอง</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>บทเรียนคณิตศาสตร์ ป.4–ป.6 | MathPlay</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@500;600;700&family=Sarabun:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/css/style.css">
+  <script defer src="assets/js/data.js"></script>
+  <script defer src="assets/js/app.js"></script>
+</head>
+<body data-page="lessons">
+  <header class="site-header">
+    <div class="container nav-wrap">
+      <a href="index.html" class="brand">
+        <div class="brand-logo" aria-hidden="true">π</div>
+        <div>
+          <div class="brand-title">MathPlay ป.4–ป.6</div>
+          <div class="brand-sub">คณิตศาสตร์ประถมศึกษาตอนปลาย</div>
+        </div>
+      </a>
+
+      <nav class="nav-links" id="nav-links" aria-label="เมนูหลัก">
+        <a href="index.html" class="nav-link">🏠 หน้าหลัก</a>
+        <a href="lessons.html" class="nav-link active">📖 บทเรียน</a>
+        <a href="quiz.html" class="nav-link">🎯 แบบทดสอบ</a>
+        <a href="formulas.html" class="nav-link">📐 คลังสูตร &amp; ทดลอง</a>
+      </nav>
+
+      <div style="display:flex; align-items:center; gap:10px;">
+        <div class="nav-stars" title="ดาวสะสมของคุณ">⭐ <span data-star-count>0</span> ดาว</div>
+        <button type="button" class="menu-toggle" id="menu-toggle" aria-label="เปิดเมนูนำทาง" aria-expanded="false">☰</button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="page-banner">
+      <div class="container page-banner-grid">
+        <div>
+          <h1>📖 บทเรียนคณิตศาสตร์ ป.4 – ป.6</h1>
+          <p>เลือกระดับชั้นและหัวข้อที่ต้องการทบทวน อ่านสรุปใจความสำคัญ ชมแผนภาพ และฝึกคิดตามตัวอย่างทีละขั้นตอน</p>
+        </div>
+        <img id="lessons-banner-img" src="assets/images/grade-p4.jpg" alt="ภาพประกอบบทเรียนคณิตศาสตร์ประถมปลาย" class="page-banner-img">
+      </div>
+    </section>
+
+    <section class="section" style="padding-top: 28px;">
+      <div class="container">
+        <div class="tabs" role="tablist" aria-label="เลือกระดับชั้น">
+          <button type="button" class="tab-btn tab-p4 active" data-grade-tab="p4">📗 ประถมศึกษาปีที่ 4 (5 บท)</button>
+          <button type="button" class="tab-btn tab-p5" data-grade-tab="p5">📘 ประถมศึกษาปีที่ 5 (5 บท)</button>
+          <button type="button" class="tab-btn tab-p6" data-grade-tab="p6">📙 ประถมศึกษาปีที่ 6 (5 บท)</button>
+        </div>
+
+        <div class="lessons-layout">
+          <aside class="lesson-sidebar">
+            <div class="lesson-sidebar-title" id="lesson-sidebar-title">สารบัญบทเรียน</div>
+            <div class="lesson-list" id="lesson-list"></div>
+          </aside>
+
+          <article class="lesson-viewer" id="lesson-viewer">
+            <p>กำลังโหลดเนื้อหาบทเรียน...</p>
+          </article>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-grid">
+      <div>
+        <strong style="color:#fff; font-family:var(--font-heading); font-size:1.05rem;">MathPlay ป.4–ป.6</strong>
+        <div style="font-size:0.88rem; margin-top:4px;">สื่อการเรียนรู้รายวิชาคณิตศาสตร์ ชั้นประถมศึกษาตอนปลาย (ป.4 – ป.6)</div>
+      </div>
+      <div class="footer-links">
+        <a href="index.html">หน้าหลัก</a>
+        <a href="lessons.html">บทเรียน</a>
+        <a href="quiz.html">แบบทดสอบ</a>
+        <a href="formulas.html">คลังสูตร &amp; ทดลอง</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>
