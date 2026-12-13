@@ -1123,6 +1123,14 @@
         );
       }
 
+      if (hasAny(q, ['qr', 'คิวอาร์', 'สแกน', 'แชร์เว็บ', 'ลิงก์เว็บ', 'url'])) {
+        return (
+          `<p><strong>📱 QR Code สำหรับเข้าสู่เว็บไซต์ MathPlay ป.4–ป.6:</strong></p>` +
+          `<p>สามารถสแกน QR Code ที่ส่วนท้ายของทุกหน้า หรือที่การ์ด QR Code ด้านล่างหน้าหลัก เพื่อเปิดเว็บ <code>https://gblsfs-del.github.io/Mathematics/</code> บนมือถือและแท็บเล็ต พร้อมปุ่มดาวน์โหลดและขยายขึ้นจอสอนครับ</p>` +
+          `<div class="chat-link-row"><button type="button" class="chat-link-btn" style="border:none; cursor:pointer;" data-open-qr-modal>📱 เปิด QR Code เต็มจอ</button><a class="chat-link-btn" href="index.html#qr-section">🔗 ไปที่ส่วน QR Code</a></div>`
+        );
+      }
+
       if (hasAny(q, ['ออฟไลน์', 'offline', 'ไม่ใช้เน็ต', 'localstorage'])) {
         return (
           `<p>เว็บไซต์ <strong>MathPlay ป.4–ป.6</strong> ทำงานแบบ <strong>Offline ได้ 100%</strong> ครับ ทั้งบทเรียน 15 บท, คลังข้อสอบ 45 ข้อ, ห้องทดลองเรขาคณิต, แชตบอตนี้ และการบันทึกดาว/ความคืบหน้าในเบราว์เซอร์ (<code>localStorage</code>) โดยไม่ต้องสมัครสมาชิก</p>`
@@ -1434,10 +1442,79 @@
     renderMessages();
   }
 
+  /* ========================================================================
+     6. QR CODE MODAL & COPY LINK TOOLS (All Pages)
+     ======================================================================== */
+  function initQrTools() {
+    const SITE_URL = 'https://gblsfs-del.github.io/Mathematics/';
+    let modalEl = null;
+
+    function openQrModal() {
+      if (!modalEl) {
+        modalEl = document.createElement('div');
+        modalEl.className = 'qr-modal-backdrop';
+        modalEl.setAttribute('role', 'dialog');
+        modalEl.setAttribute('aria-modal', 'true');
+        modalEl.setAttribute('aria-label', 'QR Code เข้าสู่เว็บไซต์ MathPlay ป.4–ป.6');
+        modalEl.innerHTML = `
+          <div class="qr-modal">
+            <button type="button" class="qr-modal-close" aria-label="ปิดหน้าต่าง">✕</button>
+            <span class="grade-pill" style="background:var(--primary-light); color:var(--primary-dark); margin:0 auto 8px;">📱 สแกนเพื่อเข้าสู่เว็บไซต์</span>
+            <h3 style="margin-bottom:4px;">MathPlay ป.4–ป.6</h3>
+            <p style="font-size:0.86rem; color:var(--text-muted); margin-bottom:0;">ใช้กล้องมือถือหรือ LINE สแกน QR Code ด้านล่าง</p>
+            <img src="assets/images/website-qr.png" alt="QR Code เข้าสู่เว็บไซต์ MathPlay ป.4–ป.6">
+            <div style="font-family:var(--font-heading); font-size:0.84rem; color:var(--primary-dark); word-break:break-all; margin-bottom:14px;">${SITE_URL}</div>
+            <div style="display:flex; justify-content:center; gap:10px; flex-wrap:wrap;">
+              <button type="button" class="btn btn-primary btn-sm" data-copy-site-url>📋 คัดลอกลิงก์</button>
+              <a href="assets/images/website-qr.png" download="MathPlay-QR-Code.png" class="btn btn-outline btn-sm">⬇️ ดาวน์โหลด PNG</a>
+            </div>
+          </div>
+        `;
+        modalEl.addEventListener('click', (e) => {
+          if (e.target === modalEl || e.target.closest('.qr-modal-close')) {
+            modalEl.classList.add('hidden');
+          }
+        });
+        document.body.appendChild(modalEl);
+      } else {
+        modalEl.classList.remove('hidden');
+      }
+    }
+
+    document.addEventListener('click', (e) => {
+      if (e.target.closest('[data-open-qr-modal]')) {
+        openQrModal();
+        return;
+      }
+      const copyBtn = e.target.closest('[data-copy-site-url]');
+      if (copyBtn) {
+        const orig = copyBtn.textContent;
+        const done = () => {
+          copyBtn.textContent = '✓ คัดลอกลิงก์แล้ว!';
+          setTimeout(() => { copyBtn.textContent = orig; }, 2200);
+        };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(SITE_URL).then(done).catch(() => {
+            window.prompt('คัดลอกลิงก์เว็บไซต์:', SITE_URL);
+          });
+        } else {
+          window.prompt('คัดลอกลิงก์เว็บไซต์:', SITE_URL);
+        }
+      }
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && modalEl && !modalEl.classList.contains('hidden')) {
+        modalEl.classList.add('hidden');
+      }
+    });
+  }
+
   /* ---------- Bootstrap ---------- */
   document.addEventListener('DOMContentLoaded', () => {
     initNav();
     initOfflineChatbot();
+    initQrTools();
     const page = document.body.dataset.page;
     if (page === 'home') initHomePage();
     else if (page === 'lessons') initLessonsPage();
