@@ -1421,7 +1421,7 @@ main {
 .site-footer {
   background: #0f172a;
   color: #cbd5e1;
-  padding: 36px 0 28px;
+  padding: 36px 0 32px;
   margin-top: auto;
 }
 
@@ -1431,6 +1431,172 @@ main {
   align-items: center;
   flex-wrap: wrap;
   gap: 20px;
+  padding-right: 110px;
+}
+
+.footer-qr {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 14px;
+  padding: 8px 14px 8px 8px;
+  color: #f8fafc;
+  cursor: pointer;
+  transition: var(--transition);
+  text-align: left;
+  font-family: var(--font-body);
+}
+
+.footer-qr:hover {
+  background: rgba(255, 255, 255, 0.15);
+  border-color: rgba(147, 197, 253, 0.5);
+}
+
+.footer-qr img {
+  width: 60px;
+  height: 60px;
+  background: #fff;
+  padding: 4px;
+  border-radius: 10px;
+  image-rendering: pixelated;
+  flex-shrink: 0;
+}
+
+.footer-qr-title {
+  font-family: var(--font-heading);
+  font-weight: 600;
+  font-size: 0.88rem;
+  color: #fff;
+}
+
+.footer-qr-sub {
+  font-size: 0.76rem;
+  color: #94a3b8;
+}
+
+/* ---------- QR Share Card & Projector Modal ---------- */
+.qr-share-card {
+  background: linear-gradient(135deg, #ffffff 0%, #eff6ff 100%);
+  border: 1.5px solid #bfdbfe;
+  border-radius: var(--radius-lg);
+  padding: 28px 30px;
+  box-shadow: var(--shadow);
+  display: grid;
+  grid-template-columns: 1.35fr 0.65fr;
+  gap: 28px;
+  align-items: center;
+}
+
+.qr-url-box {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: #fff;
+  border: 1px solid #cbd5e1;
+  border-radius: 12px;
+  padding: 9px 14px;
+  font-family: var(--font-heading);
+  font-size: 0.92rem;
+  color: var(--primary-dark);
+  margin: 12px 0 18px;
+  word-break: break-all;
+}
+
+.qr-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.qr-frame-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.qr-frame {
+  background: #ffffff;
+  padding: 14px;
+  border-radius: 20px;
+  border: 2px solid #dbeafe;
+  box-shadow: var(--shadow);
+  cursor: pointer;
+  transition: var(--transition);
+}
+
+.qr-frame:hover {
+  transform: translateY(-3px);
+  border-color: var(--primary);
+}
+
+.qr-frame img {
+  width: 176px;
+  height: 176px;
+  image-rendering: pixelated;
+}
+
+.qr-caption {
+  margin-top: 10px;
+  font-family: var(--font-heading);
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.qr-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  background: rgba(15, 23, 42, 0.65);
+  backdrop-filter: blur(6px);
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  animation: fadeUp 0.18s ease;
+}
+
+.qr-modal {
+  background: #fff;
+  border-radius: 24px;
+  padding: 28px;
+  max-width: 400px;
+  width: 100%;
+  text-align: center;
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.35);
+  position: relative;
+}
+
+.qr-modal-close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  color: var(--text);
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+.qr-modal-close:hover {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+.qr-modal img {
+  width: 260px;
+  height: 260px;
+  margin: 14px auto;
+  padding: 12px;
+  background: #fff;
+  border: 2px solid #dbeafe;
+  border-radius: 18px;
+  image-rendering: pixelated;
 }
 
 .footer-links {
@@ -1466,8 +1632,13 @@ main {
   .quick-box,
   .lessons-layout,
   .lab-grid,
-  .page-banner-grid {
+  .page-banner-grid,
+  .qr-share-card {
     grid-template-columns: 1fr;
+  }
+
+  .footer-grid {
+    padding-right: 0;
   }
 
   .page-banner-img {
