@@ -1007,9 +1007,437 @@
     highlight(7, 8);
   }
 
+  /* ========================================================================
+     5. OFFLINE WEBSITE-ONLY Q&A CHATBOT (Bottom-Right on All Pages)
+     ======================================================================== */
+  function initOfflineChatbot() {
+    if (!DATA || document.getElementById('chatbot-root')) return;
+
+    const CHAT_HISTORY_KEY = 'mathplay_chat_history_v1';
+
+    const LESSON_KEYWORDS = {
+      'p4-1': ['จำนวนนับ', '100,000', '100000', 'แสน', 'หลักแสน', 'หลักล้าน', 'ค่าประจำหลัก', 'ประมาณค่า', 'ปัดขึ้น', 'ปัดลง', 'ลำดับการคำนวณ', 'บวกลบคูณหารระคน', 'วงเล็บ'],
+      'p4-2': ['เศษส่วน', 'เศษส่วนแท้', 'เศษเกิน', 'จำนวนคละ', 'บวกเศษส่วน', 'ลบเศษส่วน', 'ตัวส่วน', 'เศษส่วนอย่างต่ำ', 'เศษส่วนที่เท่ากัน'],
+      'p4-3': ['ทศนิยม', '3 ตำแหน่ง', 'สามตำแหน่ง', 'ส่วนสิบ', 'ส่วนร้อย', 'ส่วนพัน', 'อ่านทศนิยม', 'บวกทศนิยม', 'ลบทศนิยม', 'จุดทศนิยม'],
+      'p4-4': ['มุม', 'มุมแหลม', 'มุมฉาก', 'มุมป้าน', 'มุมตรง', 'สี่เหลี่ยมมุมฉาก', 'จัตุรัส', 'ผืนผ้า', 'ความยาวรอบรูป', 'พื้นที่สี่เหลี่ยม'],
+      'p4-5': ['เวลา', 'ชั่วโมง', 'นาที', 'วินาที', 'ระยะเวลา', 'แผนภูมิแท่ง', 'สเกล'],
+      'p5-1': ['คูณเศษส่วน', 'หารเศษส่วน', 'ส่วนกลับ', 'กลับเศษเป็นส่วน', 'ตัดทอน', 'เศษส่วน ป.5', 'เศษส่วนขั้นกลาง'],
+      'p5-2': ['คูณทศนิยม', 'หารทศนิยม', 'เลื่อนจุด', 'ตำแหน่งทศนิยม', 'ทศนิยม ป.5', 'แปลงหน่วย'],
+      'p5-3': ['ร้อยละ', 'เปอร์เซ็นต์', '%', 'บัญญัติไตรยางศ์', 'กำไร', 'ขาดทุน', 'ลดราคา', 'ราคาป้าย', 'ทุน'],
+      'p5-4': ['สี่เหลี่ยมด้านขนาน', 'ด้านขนาน', 'ขนมเปียกปูน', 'ปริมาตร', 'ทรงสี่เหลี่ยมมุมฉาก', 'กล่อง', 'ลูกบาศก์', 'ความจุ', 'ลิตร', 'มิลลิลิตร', 'ลบ.ซม.'],
+      'p5-5': ['แผนภูมิแท่งเปรียบเทียบ', 'กราฟเส้น', 'ย่นระยะ', 'เส้นหยัก', 'ค่าเฉลี่ย', 'แนวโน้ม'],
+      'p6-1': ['ห.ร.ม.', 'ค.ร.น.', 'ตัวประกอบ', 'จำนวนเฉพาะ', 'แยกตัวประกอบ', 'หารสั้น', 'พร้อมกันอีกครั้ง', 'แบ่งให้เท่า'],
+      'p6-2': ['อัตราส่วน', 'มาตราส่วน', 'แผนที่', 'ระยะทางจริง', 'ร้อยละประยุกต์', 'หาทุน'],
+      'p6-3': ['สามเหลี่ยม', 'หลายเหลี่ยม', 'วงกลม', 'พาย', 'π', '22/7', '3.14', 'รัศมี', 'เส้นผ่านศูนย์กลาง', 'ความยาวรอบวง', 'รอบวง', 'พื้นที่วงกลม', 'พื้นที่สามเหลี่ยม', 'มุมภายใน'],
+      'p6-4': ['สามมิติ', '3 มิติ', 'ปริซึม', 'พีระมิด', 'ทรงกระบอก', 'กรวย', 'ทรงกลม', 'รูปคลี่', 'ปริมาตรปริซึม', 'หน้าตัด'],
+      'p6-5': ['แบบรูป', 'ความสัมพันธ์', 'พจน์ถัดไป', 'กำลังสอง', 'แผนภูมิรูปวงกลม', 'แผนภูมิวงกลม', 'pie chart']
+    };
+
+    const FORMULA_KEYWORDS = [
+      ['จัตุรัส', 'สี่เหลี่ยมจัตุรัส'],
+      ['ผืนผ้า', 'สี่เหลี่ยมผืนผ้า'],
+      ['ด้านขนาน', 'ขนมเปียกปูน'],
+      ['สามเหลี่ยม', 'พื้นที่สามเหลี่ยม', 'มุมภายใน'],
+      ['วงกลม', 'รอบวง', 'พาย', 'π', 'พื้นที่วงกลม'],
+      ['คางหมู', 'สี่เหลี่ยมคางหมู'],
+      ['ทรงสี่เหลี่ยม', 'กล่อง', 'ปริมาตรกล่อง', 'กว้าง × ยาว × สูง'],
+      ['ปริซึม', 'ปริมาตรปริซึม'],
+      ['หารเศษส่วน', 'ส่วนกลับ'],
+      ['ร้อยละ', 'เปอร์เซ็นต์', '%'],
+      ['ห.ร.ม.', 'ค.ร.น.'],
+      ['มาตราวัด', 'หน่วยวัด', 'กิโลเมตร', 'กิโลกรัม', 'ลิตร', 'ลูกบาศก์เซนติเมตร', 'ลบ.ซม.']
+    ];
+
+    const QUICK_SUGGESTIONS = [
+      'เว็บนี้มีอะไรบ้าง?',
+      'ป.4 เรียนอะไรบ้าง?',
+      'สูตรพื้นที่วงกลม',
+      'ห.ร.ม. กับ ค.ร.น. คืออะไร?',
+      'วิธีสะสมดาวและเหรียญ',
+      'สูตรคูณแม่ 7'
+    ];
+
+    function normalizeText(input) {
+      const thaiDigits = '๐๑๒๓๔๕๖๗๘๙';
+      let t = String(input || '').toLowerCase().trim();
+      t = t.replace(/[๐-๙]/g, (d) => String(thaiDigits.indexOf(d)));
+      t = t.replace(/\s+/g, ' ');
+      t = t.replace(/ป\s*\.?\s*([456])/g, 'ป.$1');
+      t = t.replace(/ประถม\s*(?:ศึกษา)?\s*(?:ปีที่)?\s*([456])/g, 'ป.$1');
+      t = t.replace(/ห\s*\.?\s*ร\s*\.?\s*ม\.?/g, 'ห.ร.ม.');
+      t = t.replace(/ค\s*\.?\s*ร\s*\.?\s*น\.?/g, 'ค.ร.น.');
+      t = t.replace(/pi\b/g, 'π');
+      return t;
+    }
+
+    function hasAny(text, list) {
+      return list.some((kw) => text.includes(kw));
+    }
+
+    function buildLinksHtml(links) {
+      if (!links || !links.length) return '';
+      return `<div class="chat-link-row">${links
+        .map((lk) => `<a class="chat-link-btn" href="${lk.href}">${escapeHtml(lk.label)}</a>`)
+        .join('')}</div>`;
+    }
+
+    function answerFromWebsite(rawQuery) {
+      const q = normalizeText(rawQuery);
+      if (!q) return null;
+
+      const asksExample = hasAny(q, ['ตัวอย่าง', 'วิธีทำ', 'วิธีคิด', 'โจทย์ตัวอย่าง', 'ทีละขั้น']);
+      const asksFormula = hasAny(q, ['สูตร', 'คำนวณยังไง', 'หายังไง', 'หาอย่างไร', 'เท่ากับเท่าไร', 'มาตราวัด']);
+
+      // 1. สูตรคูณแม่ 2–12 (ข้อมูลในหน้า formulas.html)
+      const multMatch = q.match(/(?:สูตรคูณ|ตารางคูณ|ตารางสูตรคูณ|แม่)\s*([0-9]+)/);
+      if (multMatch) {
+        const n = Number(multMatch[1]);
+        if (n >= 2 && n <= 12) {
+          const rows = [];
+          for (let i = 2; i <= 12; i++) rows.push(`${n} × ${i} = ${n * i}`);
+          return (
+            `<p><strong>✖️ ตารางสูตรคูณแม่ ${n}</strong> (จากหน้าคลังสูตรของเว็บไซต์):</p>` +
+            `<p>${rows.join(' • ')}</p>` +
+            buildLinksHtml([{ href: 'formulas.html#mult-table', label: '✖️ เปิดตารางสูตรคูณโต้ตอบ' }])
+          );
+        }
+        return (
+          `<p>ในเว็บไซต์ <strong>MathPlay ป.4–ป.6</strong> มีตารางสูตรคูณโต้ตอบตั้งแต่ <strong>แม่ 2 ถึง แม่ 12</strong> ครับ ลองถามเช่น "สูตรคูณแม่ 7" หรือกดเปิดดูตารางได้เลย</p>` +
+          buildLinksHtml([{ href: 'formulas.html#mult-table', label: '✖️ เปิดตารางสูตรคูณ' }])
+        );
+      }
+
+      if (hasAny(q, ['ตารางสูตรคูณ', 'สูตรคูณ'])) {
+        return (
+          `<p>ในหน้า <strong>คลังสูตร &amp; ทดลอง</strong> มีตารางสูตรคูณโต้ตอบ <strong>แม่ 2 – แม่ 12</strong> คลิกที่ช่องตัวเลขเพื่อไฮไลต์แถว คอลัมน์ และผลคูณได้ทันที หรือพิมพ์ถามผมเช่น <em>"สูตรคูณแม่ 8"</em> ก็ได้ครับ</p>` +
+          buildLinksHtml([{ href: 'formulas.html#mult-table', label: '✖️ ไปที่ตารางสูตรคูณ' }])
+        );
+      }
+
+      // 2. ห้องทดลองเรขาคณิตจำลอง / ออฟไลน์
+      if (hasAny(q, ['ห้องทดลอง', 'จำลองเรขาคณิต', 'เลื่อนแถบ'])) {
+        return (
+          `<p><strong>🧪 ห้องทดลองเรขาคณิตจำลอง</strong> ในหน้าคลังสูตร สามารถเลื่อนแถบปรับขนาดและดูรูปกับผลลัพธ์แบบเรียลไทม์ได้ 4 รูปทรง ได้แก่:</p>` +
+          `<ul><li>สี่เหลี่ยมผืนผ้า (ป.4) — พื้นที่และรอบรูป</li><li>รูปสามเหลี่ยม (ป.6) — พื้นที่ ½ × ฐาน × สูง</li><li>รูปวงกลม (ป.6) — พื้นที่ πr² และรอบวง 2πr</li><li>ทรงสี่เหลี่ยมมุมฉาก (ป.5) — ปริมาตรและพื้นที่ฐาน</li></ul>` +
+          buildLinksHtml([{ href: 'formulas.html', label: '🧪 เปิดห้องทดลองเรขาคณิต' }])
+        );
+      }
+
+      if (hasAny(q, ['ออฟไลน์', 'offline', 'ไม่ใช้เน็ต', 'localstorage'])) {
+        return (
+          `<p>เว็บไซต์ <strong>MathPlay ป.4–ป.6</strong> ทำงานแบบ <strong>Offline ได้ 100%</strong> ครับ ทั้งบทเรียน 15 บท, คลังข้อสอบ 45 ข้อ, ห้องทดลองเรขาคณิต, แชตบอตนี้ และการบันทึกดาว/ความคืบหน้าในเบราว์เซอร์ (<code>localStorage</code>) โดยไม่ต้องสมัครสมาชิก</p>`
+        );
+      }
+
+      // 3. ดาวสะสม เหรียญรางวัล และความคืบหน้าของฉัน
+      if (hasAny(q, ['เหรียญ', 'รางวัล', 'badge', 'ดาว', 'ความคืบหน้า', 'สถิติ', 'ปลดล็อก', 'รีเซ็ต'])) {
+        const p = loadProgress();
+        const badgeItems = DATA.badges
+          .map((b) => {
+            const ok = b.check(p);
+            return `<li>${b.emoji} <strong>${escapeHtml(b.name)}</strong> (${ok ? 'ปลดล็อกแล้ว ✓' : 'ยังไม่ปลดล็อก'}) — ${escapeHtml(b.desc)}</li>`;
+          })
+          .join('');
+        return (
+          `<p><strong>⭐ สถิติปัจจุบันของคุณในเว็บนี้:</strong> เรียนจบแล้ว <strong>${p.completedLessons.length}/${DATA.lessons.length} บท</strong> | สะสม <strong>${p.stars} ดาว</strong> | ทำแบบทดสอบ <strong>${p.quizAttempts} ครั้ง</strong></p>` +
+          `<p><strong>วิธีรับดาว:</strong> โจทย์คิดเร็วหน้าหลัก (+1 ดาว), เรียนจบบทเรียน (+2 ดาว), ทำแบบทดสอบ (+1 ดาวต่อข้อที่ถูก และโบนัส +3 ดาวเมื่อได้ 100%)</p>` +
+          `<ul>${badgeItems}</ul>` +
+          buildLinksHtml([
+            { href: 'index.html', label: '🏠 ดูหน้าความคืบหน้า' },
+            { href: 'quiz.html', label: '🎯 ทำควิซสะสมดาว' }
+          ])
+        );
+      }
+
+      // 4. แบบทดสอบ / คลังข้อสอบ
+      if (hasAny(q, ['แบบทดสอบ', 'ข้อสอบ', 'ควิซ', 'quiz', 'จับเวลา', 'กี่ข้อ', 'คิดเร็ว']) && !hasAny(q, ['ห.ร.ม.', 'ค.ร.น.', 'วงกลม', 'สามเหลี่ยม', 'เศษส่วน', 'ทศนิยม', 'ร้อยละ', 'ปริมาตร'])) {
+        return (
+          `<p><strong>🎯 ระบบแบบทดสอบใน MathPlay ป.4–ป.6:</strong></p>` +
+          `<ul><li>มีคลังข้อสอบทั้งหมด <strong>${DATA.quizzes.length} ข้อ</strong> (ป.4 จำนวน 15 ข้อ, ป.5 จำนวน 15 ข้อ, ป.6 จำนวน 15 ข้อ)</li>` +
+          `<li>เลือกสอบตามระดับชั้น รายบทเรียน และจำนวนข้อ (5 ข้อ / 10 ข้อ / ทั้งหมด) ได้</li>` +
+          `<li>เปิด-ปิดตัวจับเวลาได้ ตรวจคำตอบทันทีพร้อมเฉลยวิธีคิดละเอียดทุกข้อ</li>` +
+          `<li>หน้าหลักยังมีโหมด <strong>⚡ ลองคิดเร็ว 1 ข้อ</strong> เพื่อสุ่มฝึกและรับ +1 ดาวด้วยครับ</li></ul>` +
+          buildLinksHtml([{ href: 'quiz.html', label: '🎯 ไปหน้าแบบทดสอบ' }])
+        );
+      }
+
+      // 5. ค้นหาสูตรจาก DATA.formulas (เมื่อถามเกี่ยวกับสูตรชัดเจน)
+      const scoredFormulas = DATA.formulas
+        .map((f, idx) => {
+          let score = 0;
+          const kws = FORMULA_KEYWORDS[idx] || [];
+          kws.forEach((kw) => {
+            if (q.includes(kw)) score += kw.length >= 4 ? 4 : 2;
+          });
+          if (q.includes(f.name.toLowerCase())) score += 5;
+          if (q.includes(f.category.toLowerCase())) score += 2;
+          return { item: f, score };
+        })
+        .filter((x) => x.score > 0)
+        .sort((a, b) => b.score - a.score);
+
+      // 6. ค้นหาบทเรียนจาก DATA.lessons (ทั้ง 15 บท)
+      const scoredLessons = DATA.lessons
+        .map((lesson) => {
+          let score = 0;
+          const kws = LESSON_KEYWORDS[lesson.id] || [];
+          kws.forEach((kw) => {
+            if (q.includes(kw)) score += kw.length >= 5 ? 5 : 3;
+          });
+          if (q.includes(lesson.title.toLowerCase())) score += 8;
+          if (q.includes(DATA.grades[lesson.grade].short)) score += 1.5;
+          return { lesson, score };
+        })
+        .filter((x) => x.score >= 3)
+        .sort((a, b) => b.score - a.score);
+
+      // ถ้าถามหา "สูตร" และมีสูตรตรงคำถาม ให้ตอบสูตรจากคลังสูตร (และแนบลิงก์บทเรียนที่เกี่ยวข้องถ้ามี)
+      if (asksFormula && scoredFormulas.length > 0) {
+        const topFormulas = scoredFormulas.slice(0, 3);
+        const listHtml = topFormulas
+          .map(
+            ({ item }) =>
+              `<li><strong>${escapeHtml(item.name)} (${escapeHtml(item.grade)}):</strong> ${escapeHtml(item.formula)}<br><span style="color:var(--text-muted); font-size:0.86rem;">ตัวอย่าง: ${escapeHtml(item.example)}</span></li>`
+          )
+          .join('');
+        const links = [{ href: 'formulas.html', label: '📐 ดูคลังสูตรทั้งหมด' }];
+        if (scoredLessons.length > 0) {
+          links.push({
+            href: `lessons.html?lesson=${scoredLessons[0].lesson.id}`,
+            label: `📖 อ่านบท ${scoredLessons[0].lesson.code}`
+          });
+        }
+        return `<p><strong>📐 สูตรคณิตศาสตร์จากคลังสูตรของเว็บไซต์:</strong></p><ul>${listHtml}</ul>${buildLinksHtml(links)}`;
+      }
+
+      // ถ้าถามรวม "คลังสูตร" หรือ "สูตรทั้งหมด"
+      if (hasAny(q, ['คลังสูตร', 'สูตรทั้งหมด', 'รวมสูตร', 'มีสูตรอะไรบ้าง'])) {
+        const cats = Array.from(new Set(DATA.formulas.map((f) => f.category)));
+        return (
+          `<p><strong>📐 คลังสูตรในเว็บไซต์มีทั้งหมด ${DATA.formulas.length} สูตรสำคัญ</strong> แบ่งเป็น ${cats.length} หมวดหมู่ ได้แก่: ${cats.map(escapeHtml).join(', ')}</p>` +
+          `<p>ลองพิมพ์ชื่อเรื่องที่อยากรู้ได้เลย เช่น <em>"สูตรสามเหลี่ยม"</em>, <em>"สูตรวงกลม"</em>, <em>"สูตรปริมาตร"</em> หรือ <em>"มาตราวัด"</em> ครับ</p>` +
+          buildLinksHtml([{ href: 'formulas.html', label: '📐 เปิดหน้าคลังสูตร' }])
+        );
+      }
+
+      // 7. ภาพรวมแต่ละระดับชั้น (ป.4 / ป.5 / ป.6) เมื่อไม่ได้เจาะจงหัวข้อย่อย
+      const gradeMatches = ['p4', 'p5', 'p6'].filter((g) => q.includes(DATA.grades[g].short));
+      if (gradeMatches.length === 1 && scoredLessons.length === 0) {
+        const gKey = gradeMatches[0];
+        const gObj = DATA.grades[gKey];
+        const gLessons = DATA.lessons.filter((l) => l.grade === gKey);
+        return (
+          `<p><strong>📚 เนื้อหา${escapeHtml(gObj.name)} (${gObj.short})</strong> ในเว็บไซต์มีทั้งหมด ${gLessons.length} บทเรียน:</p>` +
+          `<ul>${gLessons.map((l, i) => `<li><strong>บทที่ ${i + 1}:</strong> ${escapeHtml(l.title)}</li>`).join('')}</ul>` +
+          buildLinksHtml([
+            { href: `lessons.html?grade=${gKey}`, label: `📖 เข้าบทเรียน ${gObj.short}` },
+            { href: `quiz.html?grade=${gKey}`, label: `🎯 ทำควิซ ${gObj.short}` }
+          ])
+        );
+      }
+
+      // 8. ตอบเนื้อหาบทเรียนที่ตรงกับคำถาม
+      if (scoredLessons.length > 0) {
+        const top = scoredLessons[0].lesson;
+        const related = scoredLessons.length > 1 && scoredLessons[1].score >= scoredLessons[0].score - 1.5 ? scoredLessons[1].lesson : null;
+        const links = [
+          { href: `lessons.html?lesson=${top.id}`, label: `📖 เปิดบทเรียน ${top.code}` },
+          { href: `quiz.html?grade=${top.grade}&lesson=${top.id}`, label: '🎯 ทำแบบฝึกหัดบทนี้' }
+        ];
+        if (related) {
+          links.push({ href: `lessons.html?lesson=${related.id}`, label: `📖 ดูเพิ่ม: ${related.code}` });
+        }
+
+        if (asksExample) {
+          const stepsHtml = top.example.steps.map((s) => `<li>${escapeHtml(s)}</li>`).join('');
+          return (
+            `<p><strong>📝 ตัวอย่างโจทย์จาก ${escapeHtml(top.code)}: ${escapeHtml(top.title)}</strong></p>` +
+            `<p><strong>โจทย์:</strong> ${escapeHtml(top.example.problem)}</p>` +
+            `<ul>${stepsHtml}</ul>` +
+            buildLinksHtml(links)
+          );
+        }
+
+        const kpHtml = top.keyPoints
+          .map((kp) => `<li><strong>${escapeHtml(kp.title)}:</strong> ${escapeHtml(kp.text)}</li>`)
+          .join('');
+        return (
+          `<p><strong>📖 ${escapeHtml(top.code)} — ${escapeHtml(top.title)}</strong></p>` +
+          `<p>${escapeHtml(top.summary)}</p>` +
+          `<ul>${kpHtml}</ul>` +
+          `<p>💡 <strong>เทคนิคจำง่าย:</strong> ${escapeHtml(top.tip)}</p>` +
+          buildLinksHtml(links)
+        );
+      }
+
+      // 9. กรณีมีสูตรตรงแม้ไม่ได้พิมพ์คำว่า "สูตร"
+      if (scoredFormulas.length > 0) {
+        const f = scoredFormulas[0].item;
+        return (
+          `<p><strong>📐 ${escapeHtml(f.name)} (${escapeHtml(f.grade)})</strong></p>` +
+          `<p><strong>สูตร:</strong> ${escapeHtml(f.formula)}</p>` +
+          `<p>ตัวอย่าง: ${escapeHtml(f.example)}</p>` +
+          buildLinksHtml([{ href: 'formulas.html', label: '📐 เปิดหน้าคลังสูตร' }])
+        );
+      }
+
+      // 10. ทักทาย / ภาพรวมเว็บไซต์ / วิธีใช้งาน
+      if (
+        hasAny(q, [
+          'สวัสดี', 'หวัดดี', 'ดีครับ', 'ดีค่ะ', 'hi', 'hello', 'ช่วยอะไร', 'ทำอะไรได้',
+          'เว็บนี้', 'เว็บไซต์', 'มีอะไรบ้าง', 'เมนู', 'วิธีใช้', 'แนะนำ', 'บทเรียนทั้งหมด', 'ป.4-ป.6', 'ป.4–ป.6'
+        ])
+      ) {
+        return (
+          `<p>สวัสดีครับ! ผมคือ <strong>ผู้ช่วยคณิต MathPlay ป.4–ป.6</strong> (แบบออฟไลน์) ตอบคำถามจากข้อมูลภายในเว็บไซต์นี้เท่านั้นครับ ภายในเว็บมี:</p>` +
+          `<ul>` +
+          `<li><strong>📖 บทเรียน ป.4–ป.6:</strong> ครบ 15 บทสำคัญ พร้อมแผนภาพและตัวอย่างทีละขั้น</li>` +
+          `<li><strong>🎯 แบบทดสอบ:</strong> คลังข้อสอบ 45 ข้อ สุ่มโจทย์ จับเวลา และเฉลยละเอียด</li>` +
+          `<li><strong>📐 คลังสูตร &amp; ทดลอง:</strong> รวม 12 สูตร, ห้องทดลองเรขาคณิต 4 รูปทรง และตารางสูตรคูณแม่ 2–12</li>` +
+          `<li><strong>🏅 ดาวและเหรียญรางวัล:</strong> สะสมดาวและปลดล็อกเหรียญรางวัล 6 แบบ</li>` +
+          `</ul>` +
+          buildLinksHtml([
+            { href: 'lessons.html', label: '📖 บทเรียน' },
+            { href: 'quiz.html', label: '🎯 แบบทดสอบ' },
+            { href: 'formulas.html', label: '📐 คลังสูตร' }
+          ])
+        );
+      }
+
+      // 11. ปฏิเสธคำถามนอกเนื้อหาเว็บไซต์อย่างชัดเจน (Strict Website-Only Guardrail)
+      return (
+        `<p>ขออภัยครับ ผมเป็นแชตบอตแบบออฟไลน์ที่ตอบได้ <strong>เฉพาะข้อมูลและเนื้อหาภายในเว็บไซต์ MathPlay ป.4–ป.6 เท่านั้น</strong> ครับ</p>` +
+        `<p>คุณสามารถถามเกี่ยวกับ: บทเรียน ป.4 / ป.5 / ป.6, สูตรพื้นที่-ปริมาตร-ร้อยละ, ตัวอย่างวิธีคิด (เช่น ห.ร.ม., ค.ร.น., เศษส่วน, ทศนิยม, วงกลม), แบบทดสอบ, ห้องทดลองเรขาคณิต, สูตรคูณแม่ 2–12 หรือเหรียญรางวัลได้เลยครับ</p>`
+      );
+    }
+
+    // สร้าง DOM ของ Widget มุมล่างขวา
+    const root = document.createElement('div');
+    root.id = 'chatbot-root';
+    root.className = 'chatbot-root';
+    root.innerHTML = `
+      <div class="chatbot-panel hidden" id="chatbot-panel" role="dialog" aria-label="ผู้ช่วยถามตอบคณิตศาสตร์แบบออฟไลน์">
+        <div class="chatbot-header">
+          <div class="chatbot-header-info">
+            <div class="chatbot-avatar" aria-hidden="true">🤖</div>
+            <div>
+              <div class="chatbot-title">ผู้ช่วยคณิต MathPlay</div>
+              <div class="chatbot-sub"><span class="chatbot-dot"></span> ออฟไลน์ • เฉพาะเนื้อหาในเว็บ</div>
+            </div>
+          </div>
+          <div class="chatbot-header-actions">
+            <button type="button" class="chatbot-icon-btn" id="chatbot-clear" title="ล้างประวัติแชต" aria-label="ล้างประวัติแชต">🗑</button>
+            <button type="button" class="chatbot-icon-btn" id="chatbot-close" title="ปิดหน้าต่างแชต" aria-label="ปิดหน้าต่างแชต">✕</button>
+          </div>
+        </div>
+        <div class="chatbot-messages" id="chatbot-messages"></div>
+        <div class="chatbot-suggestions" id="chatbot-suggestions">
+          ${QUICK_SUGGESTIONS.map((s) => `<button type="button" class="chat-chip" data-chip="${escapeHtml(s)}">${escapeHtml(s)}</button>`).join('')}
+        </div>
+        <form class="chatbot-form" id="chatbot-form" autocomplete="off">
+          <input type="text" class="chatbot-input" id="chatbot-input" placeholder="ถามเนื้อหาคณิต ป.4–ป.6 ในเว็บนี้..." aria-label="พิมพ์คำถาม">
+          <button type="submit" class="chatbot-send">ส่ง</button>
+        </form>
+      </div>
+      <button type="button" class="chatbot-fab" id="chatbot-fab" aria-expanded="false" aria-controls="chatbot-panel">
+        <span class="chatbot-fab-icon" aria-hidden="true">🤖</span>
+        <span>ถาม-ตอบ</span>
+      </button>
+    `;
+    document.body.appendChild(root);
+
+    const panel = document.getElementById('chatbot-panel');
+    const fab = document.getElementById('chatbot-fab');
+    const closeBtn = document.getElementById('chatbot-close');
+    const clearBtn = document.getElementById('chatbot-clear');
+    const messagesEl = document.getElementById('chatbot-messages');
+    const form = document.getElementById('chatbot-form');
+    const input = document.getElementById('chatbot-input');
+    const suggestionsEl = document.getElementById('chatbot-suggestions');
+
+    const welcomeHtml =
+      `<p>สวัสดีครับ! 👋 ผมคือแชตบอตถาม-ตอบแบบ <strong>ออฟไลน์</strong> ของเว็บไซต์ <strong>MathPlay ป.4–ป.6</strong></p>` +
+      `<p>ถามได้ทุกเรื่องที่มีในเว็บนี้ เช่น สรุปบทเรียน ป.4–ป.6, สูตรคณิตศาสตร์, ตัวอย่างวิธีทำ, สูตรคูณแม่ 2–12, แบบทดสอบ หรือดาวและเหรียญรางวัลครับ</p>`;
+
+    function loadHistory() {
+      try {
+        const raw = sessionStorage.getItem(CHAT_HISTORY_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        }
+      } catch (e) {
+        /* ignore */
+      }
+      return [{ role: 'bot', html: welcomeHtml }];
+    }
+
+    function saveHistory(list) {
+      try {
+        sessionStorage.setItem(CHAT_HISTORY_KEY, JSON.stringify(list.slice(-30)));
+      } catch (e) {
+        /* ignore */
+      }
+    }
+
+    let history = loadHistory();
+
+    function renderMessages() {
+      messagesEl.innerHTML = history
+        .map((m) => `<div class="chat-msg ${m.role}">${m.html}</div>`)
+        .join('');
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+    }
+
+    function sendUserQuestion(text) {
+      const trimmed = String(text || '').trim();
+      if (!trimmed) return;
+      history.push({ role: 'user', html: escapeHtml(trimmed) });
+      const replyHtml = answerFromWebsite(trimmed);
+      history.push({ role: 'bot', html: replyHtml });
+      saveHistory(history);
+      renderMessages();
+    }
+
+    function togglePanel(forceOpen) {
+      const open = typeof forceOpen === 'boolean' ? forceOpen : panel.classList.contains('hidden');
+      panel.classList.toggle('hidden', !open);
+      fab.setAttribute('aria-expanded', String(open));
+      if (open) {
+        renderMessages();
+        setTimeout(() => input.focus(), 60);
+      }
+    }
+
+    fab.addEventListener('click', () => togglePanel());
+    closeBtn.addEventListener('click', () => togglePanel(false));
+    clearBtn.addEventListener('click', () => {
+      history = [{ role: 'bot', html: welcomeHtml }];
+      saveHistory(history);
+      renderMessages();
+    });
+
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const val = input.value;
+      input.value = '';
+      sendUserQuestion(val);
+    });
+
+    suggestionsEl.addEventListener('click', (e) => {
+      const chip = e.target.closest('[data-chip]');
+      if (chip) {
+        sendUserQuestion(chip.dataset.chip);
+      }
+    });
+
+    renderMessages();
+  }
+
   /* ---------- Bootstrap ---------- */
   document.addEventListener('DOMContentLoaded', () => {
     initNav();
+    initOfflineChatbot();
     const page = document.body.dataset.page;
     if (page === 'home') initHomePage();
     else if (page === 'lessons') initLessonsPage();
