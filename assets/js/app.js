@@ -9,6 +9,7 @@
   const STUDENT_KEY = 'mathplay_student_v1';
   const SYNC_QUEUE_KEY = 'mathplay_sync_queue_v1';
   const SYNC_HISTORY_KEY = 'mathplay_sync_history_v1';
+  const CHATBOT_LOGS_KEY = 'mathplay_chatbot_logs_v1';
   const WEBAPP_OVERRIDE_KEY = 'mathplay_sheets_webapp_url_v1';
   const DATA = window.MATH_DATA;
   const SHEETS_CFG = window.MATH_SHEETS_CONFIG || {
@@ -152,6 +153,167 @@
     } catch (e) {
       return [];
     }
+  }
+
+  function loadChatbotLogs() {
+    try {
+      const raw = localStorage.getItem(CHATBOT_LOGS_KEY);
+      const arr = raw ? JSON.parse(raw) : [];
+      return Array.isArray(arr) ? arr : [];
+    } catch (e) {
+      return [];
+    }
+  }
+
+  function appendChatbotLog(entry) {
+    try {
+      const arr = loadChatbotLogs();
+      arr.push(entry);
+      localStorage.setItem(CHATBOT_LOGS_KEY, JSON.stringify(arr.slice(-300)));
+    } catch (e) {
+      /* ignore */
+    }
+  }
+
+  function htmlToPlainText(html) {
+    const tmp = document.createElement('div');
+    tmp.innerHTML = String(html || '');
+    tmp.querySelectorAll('.chat-link-row').forEach((el) => el.remove());
+    tmp.querySelectorAll('li').forEach((li) => {
+      li.textContent = '• ' + li.textContent.trim();
+    });
+    tmp.querySelectorAll('p, li, br').forEach((el) => {
+      el.insertAdjacentText('afterend', '\n');
+    });
+    return (tmp.textContent || '')
+      .replace(/\n{2,}/g, '\n')
+      .replace(/[ \t]+/g, ' ')
+      .trim();
+  }
+
+  function getCurrentPageThaiName() {
+    const map = {
+      home: 'หน้าหลัก',
+      lessons: 'บทเรียน',
+      quiz: 'แบบทดสอบ',
+      formulas: 'คลังสูตร & ทดลอง'
+    };
+    return map[document.body.dataset.page] || 'หน้าหลัก';
+  }
+
+  async function recordChatbotQA(questionText, answerHtml, isOffTopic) {
+    const registered = loadStudent();
+    const student = registered || {
+      fullName: 'ผู้เยี่ยมชม (ยังไม่ลงชื่อ)',
+      studentCode: '-',
+      grade: '-',
+      classroom: '-'
+    };
+    const plainAnswer = htmlToPlainText(answerHtml);
+    const pageName = getCurrentPageThaiName();
+    const status = isOffTopic ? 'ปฏิเสธ (นอกเนื้อหาเว็บ)' : 'ตอบจากเนื้อหาเว็บ';
+    const tsIso = new Date().toISOString();
+
+    const logEntry = {
+      timestamp: tsIso,
+      studentCode: student.studentCode || '-',
+      fullName: student.fullName,
+      grade: student.grade || '-',
+      classroom: student.classroom || '-',
+      page: pageName,
+      question: questionText,
+      answer: plainAnswer,
+      status: status
+    };
+    appendChatbotLog(logEntry);
+
+    const progress = loadProgress();
+    const shortAns = plainAnswer.length > 260 ? plainAnswer.slice(0, 260) + '…' : plainAnswer;
+    const payload = {
+      spreadsheetId: SHEETS_CFG.spreadsheetId,
+      timestamp: tsIso,
+      eventType: 'ถาม-ตอบแชตบอต',
+      detail: `[${pageName}] ถาม: ${questionText} | ตอบ: ${shortAns}`,
+      isGuest: !registered,
+      student: student,
+      progress: {
+        completedLessons: progress.completedLessons,
+        stars: progress.stars,
+        quizAttempts: progress.quizAttempts,
+        perfectQuizzes: progress.perfectQuizzes
+      },
+      quiz: null,
+      chat: {
+        page: pageName,
+        question: questionText,
+        answer: plainAnswer,
+        status: status
+      }
+    };
+
+    appendLocalSyncHistory(payload);
+
+    const url = getActiveWebAppUrl();
+    if (SHEETS_CFG.autoSync !== false && url && navigator.onLine) {
+      try {
+        await postPayloadToSheets(url, payload);
+        if (loadSyncQueue().length > 0) flushSyncQueue(true);
+        return true;
+      } catch (err) {
+        const q = loadSyncQueue();
+        q.push(payload);
+        saveSyncQueue(q);
+        updateStudentIndicators();
+        return false;
+      }
+    } else {
+      const q = loadSyncQueue();
+      q.push(payload);
+      saveSyncQueue(q);
+      updateStudentIndicators();
+      return false;
+    }
+  }
+
+  function exportChatbotLogsCsv() {
+    const logs = loadChatbotLogs();
+    if (logs.length === 0) {
+      showSyncToast('ยังไม่มีประวัติคำถาม-คำตอบแชตบอตในเครื่องนี้');
+      return;
+    }
+    const rows = [
+      ['วัน-เวลา', 'รหัสนักเรียน/เลขที่', 'ชื่อ-นามสกุล', 'ระดับชั้น', 'ห้อง', 'หน้าที่ใช้งาน', 'คำถามของนักเรียน', 'คำตอบของแชตบอต', 'ประเภทการตอบ']
+    ];
+    logs.forEach((item) => {
+      rows.push([
+        item.timestamp || '',
+        item.studentCode || '-',
+        item.fullName || '',
+        item.grade || '-',
+        item.classroom || '-',
+        item.page || '',
+        item.question || '',
+        item.answer || '',
+        item.status || ''
+      ]);
+    });
+
+    const csvContent =
+      '\uFEFF' +
+      rows
+        .map((r) => r.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(','))
+        .join('\r\n');
+
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `MathPlay-Chatbot-QA-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    showSyncToast(`📥 ส่งออกประวัติแชตบอต ${logs.length} รายการเป็น CSV แล้ว`);
   }
 
   let toastTimer = null;
@@ -511,7 +673,8 @@
           <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px;">
             <button type="button" id="btn-save-webapp" class="btn btn-primary btn-sm">💾 บันทึก URL &amp; ซิงก์คิว (${pending})</button>
             <button type="button" id="btn-test-webapp" class="btn btn-outline btn-sm">🧪 ทดสอบส่งข้อมูล</button>
-            <button type="button" id="btn-export-csv" class="btn btn-soft btn-sm">📥 ส่งออก CSV สำรอง</button>
+            <button type="button" id="btn-export-csv" class="btn btn-soft btn-sm">📥 ส่งออกกิจกรรม CSV</button>
+            <button type="button" id="btn-export-chat-csv" class="btn btn-soft btn-sm">💬 ส่งออกแชตบอต CSV (${loadChatbotLogs().length})</button>
           </div>
 
           <div class="sync-info-card" style="margin-bottom:0; font-size:0.82rem;">
@@ -520,6 +683,7 @@
               <li><strong>Students</strong> — ทะเบียนนักเรียนและสรุปความคืบหน้าล่าสุด (อัปเดตแถวเดิมไม่ซ้ำ)</li>
               <li><strong>QuizLogs</strong> — ประวัติคะแนนสอบทุกครั้งพร้อมเวลาและเปอร์เซ็นต์</li>
               <li><strong>ActivityLogs</strong> — บันทึกกิจกรรมการเรียนทั้งหมดเรียงตามเวลา</li>
+              <li><strong>ChatbotLogs</strong> — บันทึกคำถามของนักเรียนและคำตอบของแชตบอตทุกครั้ง</li>
             </ul>
           </div>
         `;
@@ -571,6 +735,7 @@
         });
 
         bodyEl.querySelector('#btn-export-csv').addEventListener('click', exportLocalCsvBackup);
+        bodyEl.querySelector('#btn-export-chat-csv').addEventListener('click', exportChatbotLogsCsv);
       }
     }
 
@@ -1702,11 +1867,12 @@
         );
       }
 
-      if (hasAny(q, ['google sheet', 'sheet', 'ชีต', 'ลงชื่อ', 'ข้อมูลนักเรียน', 'บันทึกคะแนน', 'ส่งคะแนน', 'เก็บข้อมูล', 'ซิงก์', 'sync'])) {
+      if (hasAny(q, ['google sheet', 'sheet', 'ชีต', 'ลงชื่อ', 'ข้อมูลนักเรียน', 'บันทึกคะแนน', 'ส่งคะแนน', 'เก็บข้อมูล', 'ซิงก์', 'sync', 'ประวัติแชต', 'บันทึกแชต'])) {
         const st = loadStudent();
+        const chatCount = loadChatbotLogs().length;
         return (
-          `<p><strong>📊 ระบบจัดเก็บข้อมูลนักเรียนอัตโนมัติ (Google Sheet):</strong></p>` +
-          `<p>${st ? `ลงชื่อปัจจุบัน: <strong>${escapeHtml(st.fullName)} (${escapeHtml(st.grade)})</strong>` : 'ยังไม่ได้ลงชื่อนักเรียน'} — เมื่อลงชื่อแล้ว ระบบจะบันทึกความคืบหน้า บทที่เรียนจบ ดาวสะสม และคะแนนแบบทดสอบลง Google Sheet (<code>Students</code>, <code>QuizLogs</code>, <code>ActivityLogs</code>) อัตโนมัติ พร้อมคิวสำรองเมื่อออฟไลน์ครับ</p>` +
+          `<p><strong>📊 ระบบจัดเก็บข้อมูลนักเรียนและแชตบอตอัตโนมัติ (Google Sheet):</strong></p>` +
+          `<p>${st ? `ลงชื่อปัจจุบัน: <strong>${escapeHtml(st.fullName)} (${escapeHtml(st.grade)})</strong>` : 'ยังไม่ได้ลงชื่อนักเรียน'} — ระบบบันทึกความคืบหน้า บทที่เรียนจบ คะแนนแบบทดสอบ และ <strong>คำถาม-คำตอบแชตบอต (${chatCount} รายการในเครื่องนี้)</strong> ลง Google Sheet (<code>Students</code>, <code>QuizLogs</code>, <code>ActivityLogs</code>, <code>ChatbotLogs</code>) อัตโนมัติ พร้อมปุ่มส่งออก CSV ครับ</p>` +
           `<div class="chat-link-row"><button type="button" class="chat-link-btn" style="border:none; cursor:pointer;" data-open-student-modal="student">👤 ลงชื่อนักเรียน</button><button type="button" class="chat-link-btn" style="border:none; cursor:pointer;" data-open-student-modal="teacher">⚙️ ตั้งค่า Google Sheet</button></div>`
         );
       }
@@ -1902,7 +2068,7 @@
 
       // 11. ปฏิเสธคำถามนอกเนื้อหาเว็บไซต์อย่างชัดเจน (Strict Website-Only Guardrail)
       return (
-        `<p>ขออภัยครับ ผมเป็นแชตบอตแบบออฟไลน์ที่ตอบได้ <strong>เฉพาะข้อมูลและเนื้อหาภายในเว็บไซต์ MathPlay ป.4–ป.6 เท่านั้น</strong> ครับ</p>` +
+        `<p data-offtopic="true">ขออภัยครับ ผมเป็นแชตบอตแบบออฟไลน์ที่ตอบได้ <strong>เฉพาะข้อมูลและเนื้อหาภายในเว็บไซต์ MathPlay ป.4–ป.6 เท่านั้น</strong> ครับ</p>` +
         `<p>คุณสามารถถามเกี่ยวกับ: บทเรียน ป.4 / ป.5 / ป.6, สูตรพื้นที่-ปริมาตร-ร้อยละ, ตัวอย่างวิธีคิด (เช่น ห.ร.ม., ค.ร.น., เศษส่วน, ทศนิยม, วงกลม), แบบทดสอบ, ห้องทดลองเรขาคณิต, สูตรคูณแม่ 2–12 หรือเหรียญรางวัลได้เลยครับ</p>`
       );
     }
@@ -1918,11 +2084,12 @@
             <div class="chatbot-avatar" aria-hidden="true">🤖</div>
             <div>
               <div class="chatbot-title">ผู้ช่วยคณิต MathPlay</div>
-              <div class="chatbot-sub"><span class="chatbot-dot"></span> ออฟไลน์ • เฉพาะเนื้อหาในเว็บ</div>
+              <div class="chatbot-sub"><span class="chatbot-dot"></span> ออฟไลน์ • เฉพาะเนื้อหาในเว็บ • บันทึก Q&amp;A อัตโนมัติ</div>
             </div>
           </div>
           <div class="chatbot-header-actions">
-            <button type="button" class="chatbot-icon-btn" id="chatbot-clear" title="ล้างประวัติแชต" aria-label="ล้างประวัติแชต">🗑</button>
+            <button type="button" class="chatbot-icon-btn" id="chatbot-export" title="ส่งออกประวัติคำถาม-คำตอบ (CSV)" aria-label="ส่งออกประวัติแชตเป็น CSV">📥</button>
+            <button type="button" class="chatbot-icon-btn" id="chatbot-clear" title="ล้างหน้าต่างแชต" aria-label="ล้างหน้าต่างแชต">🗑</button>
             <button type="button" class="chatbot-icon-btn" id="chatbot-close" title="ปิดหน้าต่างแชต" aria-label="ปิดหน้าต่างแชต">✕</button>
           </div>
         </div>
@@ -1946,6 +2113,7 @@
     const fab = document.getElementById('chatbot-fab');
     const closeBtn = document.getElementById('chatbot-close');
     const clearBtn = document.getElementById('chatbot-clear');
+    const exportBtn = document.getElementById('chatbot-export');
     const messagesEl = document.getElementById('chatbot-messages');
     const form = document.getElementById('chatbot-form');
     const input = document.getElementById('chatbot-input');
@@ -1957,7 +2125,7 @@
 
     function loadHistory() {
       try {
-        const raw = sessionStorage.getItem(CHAT_HISTORY_KEY);
+        const raw = localStorage.getItem(CHAT_HISTORY_KEY);
         if (raw) {
           const parsed = JSON.parse(raw);
           if (Array.isArray(parsed) && parsed.length > 0) return parsed;
@@ -1970,7 +2138,7 @@
 
     function saveHistory(list) {
       try {
-        sessionStorage.setItem(CHAT_HISTORY_KEY, JSON.stringify(list.slice(-30)));
+        localStorage.setItem(CHAT_HISTORY_KEY, JSON.stringify(list.slice(-40)));
       } catch (e) {
         /* ignore */
       }
@@ -1993,6 +2161,9 @@
       history.push({ role: 'bot', html: replyHtml });
       saveHistory(history);
       renderMessages();
+
+      const isOffTopic = String(replyHtml).includes('data-offtopic="true"');
+      recordChatbotQA(trimmed, replyHtml, isOffTopic);
     }
 
     function togglePanel(forceOpen) {
@@ -2007,6 +2178,7 @@
 
     fab.addEventListener('click', () => togglePanel());
     closeBtn.addEventListener('click', () => togglePanel(false));
+    exportBtn.addEventListener('click', exportChatbotLogsCsv);
     clearBtn.addEventListener('click', () => {
       history = [{ role: 'bot', html: welcomeHtml }];
       saveHistory(history);
