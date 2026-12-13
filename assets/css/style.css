@@ -1421,7 +1421,7 @@ main {
 .site-footer {
   background: #0f172a;
   color: #cbd5e1;
-  padding: 36px 0 32px;
+  padding: 36px 0 96px;
   margin-top: auto;
 }
 
@@ -1431,7 +1431,6 @@ main {
   align-items: center;
   flex-wrap: wrap;
   gap: 20px;
-  padding-right: 110px;
 }
 
 .footer-qr {
@@ -1651,7 +1650,7 @@ main {
   }
 }
 
-@media (max-width: 720px) {
+@media (max-width: 900px) {
   .menu-toggle {
     display: inline-grid;
     place-items: center;
@@ -1674,7 +1673,9 @@ main {
   .nav-links.open {
     display: flex;
   }
+}
 
+@media (max-width: 720px) {
   .choices-grid,
   .quick-choices {
     grid-template-columns: 1fr;
