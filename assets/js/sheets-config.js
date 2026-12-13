@@ -11,7 +11,7 @@ window.MATH_SHEETS_CONFIG = {
 
   // วาง Web App URL (ลงท้ายด้วย /exec) หลัง Deploy ไฟล์ google-apps-script/Code.gs
   // เมื่อวางที่นี่แล้ว อุปกรณ์ของนักเรียนทุกคนที่เปิดเว็บจะส่งข้อมูลลง Google Sheet อัตโนมัติทันที
-  webAppUrl: '',
+  webAppUrl: 'https://script.google.com/macros/s/AKfycbwwmoNcasKcxx2T9YVHMahLqFnIX0k6o_d-W_NeEZvDcZjhdlKPMTrUqrmyrUJnzx8REA/exec',
 
   // เปิดใช้งานการส่งข้อมูลอัตโนมัติทุกกิจกรรม (ลงชื่อ / เรียนจบบท / ทำแบบทดสอบ / คิดเร็ว)
   autoSync: true
