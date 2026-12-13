@@ -56,6 +56,17 @@ const SHEETS_SCHEMA = {
     'ประเภทกิจกรรม',
     'รายละเอียด',
     'ดาวรวมหลังทำกิจกรรม'
+  ],
+  ChatbotLogs: [
+    'วัน-เวลา',
+    'รหัสนักเรียน / เลขที่',
+    'ชื่อ-นามสกุล',
+    'ระดับชั้น',
+    'ห้อง',
+    'หน้าที่ใช้งาน',
+    'คำถามของนักเรียน',
+    'คำตอบของแชตบอต',
+    'ประเภทการตอบ'
   ]
 };
 
@@ -167,21 +178,30 @@ function doPost(e) {
     const eventType = cleanStr(payload.eventType || 'อัปเดตข้อมูล');
     const detail = cleanStr(payload.detail || '');
     const ts = formatThaiTimestamp(payload.timestamp);
+    const isGuest = Boolean(payload.isGuest) || cleanStr(student.fullName) === 'ผู้เยี่ยมชม (ยังไม่ลงชื่อ)';
 
-    if (!cleanStr(student.fullName)) {
+    if (!cleanStr(student.fullName) && !payload.chat) {
       return jsonResponse({ ok: false, error: 'Missing student.fullName' });
     }
 
-    // 1. อัปเดตทะเบียนและสรุปความคืบหน้าใน Students
-    const studentAction = upsertStudentRow(sheets.Students, student, progress, ts);
+    const displayName = cleanStr(student.fullName) || 'ผู้เยี่ยมชม (ยังไม่ลงชื่อ)';
+    const displayCode = cleanStr(student.studentCode) || '-';
+    const displayGrade = cleanStr(student.grade) || '-';
+    const displayRoom = cleanStr(student.classroom) || '-';
+
+    // 1. อัปเดตทะเบียนและสรุปความคืบหน้าใน Students (เฉพาะนักเรียนที่ลงชื่อแล้ว)
+    let studentAction = 'skipped-guest';
+    if (!isGuest && cleanStr(student.fullName)) {
+      studentAction = upsertStudentRow(sheets.Students, student, progress, ts);
+    }
 
     // 2. บันทึกกิจกรรมลง ActivityLogs
     sheets.ActivityLogs.appendRow([
       ts,
-      cleanStr(student.studentCode),
-      cleanStr(student.fullName),
-      cleanStr(student.grade),
-      cleanStr(student.classroom),
+      displayCode,
+      displayName,
+      displayGrade,
+      displayRoom,
       eventType,
       detail,
       Number(progress.stars || 0)
@@ -192,16 +212,32 @@ function doPost(e) {
       const q = payload.quiz;
       sheets.QuizLogs.appendRow([
         ts,
-        cleanStr(student.studentCode),
-        cleanStr(student.fullName),
-        cleanStr(student.grade),
-        cleanStr(student.classroom),
+        displayCode,
+        displayName,
+        displayGrade,
+        displayRoom,
         cleanStr(q.scope || ''),
         Number(q.score || 0),
         Number(q.total || 0),
         Number(q.percent || 0),
         Number(q.elapsedSec || 0),
         Number(q.earnedStars || 0)
+      ]);
+    }
+
+    // 4. หากเป็นการถาม-ตอบแชตบอต ให้บันทึกลงแท็บ ChatbotLogs แยกคอลัมน์คำถาม-คำตอบชัดเจน
+    if (payload.chat) {
+      const c = payload.chat;
+      sheets.ChatbotLogs.appendRow([
+        ts,
+        displayCode,
+        displayName,
+        displayGrade,
+        displayRoom,
+        cleanStr(c.page || ''),
+        cleanStr(c.question || ''),
+        cleanStr(c.answer || ''),
+        cleanStr(c.status || 'ตอบจากเนื้อหาเว็บ')
       ]);
     }
 
